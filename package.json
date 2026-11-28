@@ -1,6 +1,6 @@
 {
   "name": "w-web-api",
-  "version": "1.1.79",
+  "version": "1.1.80",
   "main": "dist/w-web-api.umd.js",
   "engines": {
     "node": ">=22.19.0"
@@ -8,15 +8,15 @@
   "dependencies": {
     "json5": "^2.2.3",
     "undici": "^8.13.1",
-    "w-component-vue": "^2.5.78",
-    "w-data-collector": "^1.0.86",
-    "w-echarts-vue": "^1.0.58",
-    "w-md2html": "^1.1.54",
-    "w-serv-hapi": "^1.1.55",
-    "w-serv-orm": "^1.1.63",
-    "w-syslog": "^1.0.74",
-    "w-ui-loginout": "^1.0.75",
-    "wsemi": "^1.9.83"
+    "w-component-vue": "^2.5.79",
+    "w-data-collector": "^1.0.87",
+    "w-echarts-vue": "^1.0.59",
+    "w-md2html": "^1.1.55",
+    "w-serv-hapi": "^1.1.56",
+    "w-serv-orm": "^1.1.64",
+    "w-syslog": "^1.0.75",
+    "w-ui-loginout": "^1.0.76",
+    "wsemi": "^1.9.84"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -31,10 +31,10 @@
     "eslint-plugin-vue": "^9.10.0",
     "vue": "^2.7.16",
     "vuex": "^3.6.2",
-    "w-orm-lmdb": "^1.0.90",
+    "w-orm-lmdb": "^1.0.91",
     "w-package-tools": "^1.1.32",
-    "w-package-tools-e2e": "^1.0.60",
-    "w-screenctl": "^1.0.71"
+    "w-package-tools-e2e": "^1.0.61",
+    "w-screenctl": "^1.0.72"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
