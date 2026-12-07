@@ -8,8 +8,167 @@ A web service for APIs.
 [![npm download](https://img.shields.io/npm/dm/w-web-api.svg)](https://npmjs.org/package/w-web-api) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-web-api.svg)](https://www.jsdelivr.com/package/npm/w-web-api)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-web-api/WWebApi.html).
+## 定位
+管理API清單與說明文件並提供線上測試之網站服務
+
+## 何時用 / 不適用
+- 適用:要以網站集中登錄各系統之 API(網址、方法、輸入與輸出之說明及範例),由系統管理者查閱與維護
+- 適用:要在網頁上對已登錄之 API 送測試請求(由伺服端代發,預設拒絕內網與本機位址),並查看系統事件統計
+- 適用:要由外部系統同步 API 清單(`POST /syncAndReplaceTabs`,須系統管理者等級:送某一群組之完整清單做差異同步,該群組未列於清單之既有列會刪除),或讓通過驗證之使用者以權杖取啟用中 API 之公開欄位(`GET /api/getApisList`)
+- 不適用:只要由欄位定義產生 REST API 路由與 Swagger 文件者,請用 w-restapi
+- 不適用:本套件不提供登入頁、不簽發權杖,使用者身分由部署方提供之 `getUserByToken` 等函數判定;單一登入請用 w-web-sso
+
+## API 一覽
+<!-- wpt:api:start files=../server/WWebApi.mjs -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WWebApi | WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser, [opt], [opt.serverPort], [opt.webName], [opt.webDescription], [opt.webLogo], [opt.subfolder], [opt.urlRedirect], [opt.logFd], [opt.logInterval], [opt.logNumKeep], [opt.isAllowTarget], [opt.proxyAllowInternal], [opt.proxyAllowList], [opt.lockExternalRows] | API伺服器 |
+
+<!-- wpt:api:end -->
+
+## Installation
+
+**Requirements**: Node.js `>=22.19.0` (`engines.node` in `package.json`). The proxy transport `undici` 8.x (`^8.12.3`) requires it; there is no fallback path for older Node.js versions.
+
+### Using npm(ES6 module):
+```alias
+npm i w-web-api
+```
+
+#### Example for server:
+> **Link:** [[dev source code](https://github.com/yuda-lyu/w-web-api/blob/master/srv.mjs)]
+```alias
+import WOrm from 'w-orm-lmdb/src/WOrmLmdb.mjs'
+import WWebApi from './server/WWebApi.mjs'
+import getSettings from './g_getSettings.mjs'
+
+
+//st
+let st = getSettings()
+
+let url = st.dbUrl
+let db = st.dbName
+let opt = {
+
+    serverPort: 11005, //integer 1–65535, otherwise construction throws 'invalid opt.serverPort'
+    subfolder: '', //mapi
+    urlRedirect: 'https://www.google.com/', //本機測試時得先編譯, 再瀏覽: http://localhost:11005/
+
+    webName: {
+        'eng': 'API Service',
+        'cht': 'API管理系統',
+    },
+    webDescription: {
+        'eng': 'A web service package as methods to send requests to and receive responses from an API.',
+        'cht': '一套以方法形式，用於發送請求至API並接收其回應的網頁服務套件。',
+    },
+    webLogo: 'data:image/svg+xml;base64,...',
+
+    //測試分頁代發請求預設拒絕內網與本機位址(見 Upgrade Notes); 需要連內網目標時放行:
+    // proxyAllowInternal: 'n', //'y' 整體關閉此拒絕(僅限可信任網路)
+    // proxyAllowList: ['127.0.0.1', '10.20.0.0/16', 'api.internal'], //只放行所列之 IP、CIDR、主機名
+
+}
+
+let getUserByToken = async (token) => {
+    // return {} //測試無法登入
+    if (token === '{token-for-application}') { //提供外部應用系統作為存取使用者(系統服務用途: 不綁使用者，須為系統管理者等級才可呼叫 POST /syncAndReplaceTabs)
+        return {
+            id: 'app:id-for-application',
+            name: 'application',
+            email: 'application@example.com',
+            isApp: 'y', //選用: 'y' 為應用系統 token 之反查結果，本套件不據以判斷等級，僅原樣交給 verifyClientUser 與 verifyAppUser
+            isAdmin: 'y',
+        }
+    }
+    if (token === 'sys') { //開發階段w-ui-loginout自動給予browser使用者(且位於localhost)的token為sys
+        return {
+            id: 'id-for-admin',
+            name: '測試者',
+            email: 'admin@example.com',
+            isAdmin: 'y',
+        }
+    }
+    console.log('invalid token') //勿印權杖值: 權杖等同憑證, 印出即落入 stdout 與行程管理器之擷取檔
+    console.log('於生產環境時得加入SSO等驗證token機制')
+    return {}
+}
+
+//from: 'getUserByToken'(登入檢查)、'getApisList'(一般使用者以 token 取 API 清單)、'main'(資料通道)、'upload-controller'|'upload-slice'|'download-get-filename'|'download-get-file'|'download'(w-converhp 其餘路由)
+//本套件已自行限制後台('getUserByToken')與資料通道('main' 等)只限系統管理者(getUserByToken 所回 isAdmin 為 'y'; 此函數先被呼叫, 只能再收緊),
+//故不必再以 isAdmin 判斷; 此處示範依 from 收緊: 其餘入口預設拒絕
+let verifyBrowserUser = (user, from) => {
+    // return false //測試無法登入
+    console.log('於生產環境時得加入限制瀏覽器使用者身份機制(例如排除特定帳號)')
+    return from === 'getUserByToken' || from === 'getApisList' || from === 'main'
+}
+
+//from: 目前只有 'syncAndReplaceTabs'(外部匯入)
+//本套件已自行要求應用系統路由之呼叫者為系統管理者等級(getUserByToken 所回 isAdmin 為 'y'; 此函數先被呼叫, 只能再收緊), 故不必再以 isAdmin 判斷
+let verifyAppUser = (user, from) => {
+    console.log('verifyAppUser/from', from) //勿印使用者物件: 內含 email、name 等個資, 印出即落入 stdout 與行程管理器之擷取檔
+    // return false //測試無法登入
+    console.log('於生產環境時得加入限制應用程式使用者身份機制(例如只放行特定應用系統之 id)')
+    return from === 'syncAndReplaceTabs'
+}
+
+//WWebApi
+let instWWebApi = WWebApi(WOrm, url, db, getUserByToken, verifyBrowserUser, verifyAppUser, opt)
+
+instWWebApi.on('error', (err) => {
+    console.log('error', err && err.name) //勿印整個錯誤物件: 其訊息可能含連線字串等憑證
+})
+
+//graceful shutdown: stops the server and releases the cache timer, database connections and log worker
+// await instWWebApi.stop()
+```
+
+#### Behavior notes (w-serv-orm 1.1.11 / w-serv-hapi 1.1.6 / w-syslog 1.0.33)
+- `opt.useCheckUser`, `opt.getUserById` and `opt.useExcludeWhenNotAdmin` have been removed: `procOrm` of w-serv-orm no longer authorizes users. Passing any of them with a value other than `undefined`, `null` or `false` throws at construction.
+- The data channel exposes table reads only: `apis.select` (used by the front-end sync) is allowed for authenticated users, and every write goes through `saveApi` / `deleteApi`. Calling `apis.insert`, `apis.save` or `apis.del` directly through `/api/main` now returns `invalid func[apis.<method>]`. The sync still delivers the whole table, including `tokens` and `authConfigJson`, but since 1.1.17 only to system administrators (the user returned by your `getUserByToken` has `isAdmin: 'y'`; the package enforces this itself, in addition to your `verifyClientUser`). Everyone else who holds a valid token can only call `GET /api/getApisList?token=` (enabled APIs, public fields only: never `tokens`, `authConfigJson` or the test settings). Since 1.1.16 (see "Behavior change since 1.1.16") the connection gate of the data channel (`verifyConn`) is token authentication plus your `verifyClientUser(user, from)`, where `from` is the w-converhp `apiType` (`'main'` for every data-channel call): a rejected user (or a `verifyClientUser` that throws, rejects or returns a falsy value) gets `permission denied` and nothing is executed. The execution identity (`getUserIdByToken`, the `__sysToken__` in the request body) gets the same complete check, and the `Authorization` header must use the `Bearer` scheme. The test tab's proxy refuses internal and local targets by default (`proxyAllowInternal`, `proxyAllowList`).
+- `/syncAndReplaceTabs` checks every row before it writes anything: a missing, empty or non-string `srcKey`, or a `srcKey` with HTML markup, longer than 1978 bytes in UTF-8, or repeated in the same batch rejects the whole batch with `errRowInvalid`; a row that carries an `id` (any value, even together with a valid `srcKey`) rejects the whole batch with `idNotAllowed`; existing data stays untouched. The endpoint is a `srcKey`-based differential sync (see "Breaking change since 1.1.15" and "Upgrading from 1.1.13 and earlier"); there is no compatibility for callers that still send `id` instead of `srcKey`, and no `delAll`, so locally owned fields of keyed rows are never cleared. A `srcKey` is a plain string key: values that start with `base64:` are decoded before use (as for every field), so a key that literally starts with `base64:` (for example an old `id` of that form being migrated) must itself be sent base64-encoded with the `base64:` prefix.
+- `id` values are generated by the system. Since w-serv-orm 1.1.11 a numeric id is stored as its string form; this no longer matters for the import, because an `id` sent by the caller is rejected (`idNotAllowed`) and a numeric `srcKey` is rejected (`errRowInvalid`, a `srcKey` must be a string).
+- Database failures are returned as language keys (`saveWriteFail` for writes, `getDataError` for reads) instead of the ORM's English text, which is written to the log.
+- Diagnostic output of w-serv-orm (a failed write, a rejected input, a caught ORM error) goes to the server log (`logFd`, default `./logs`) instead of the process's standard output: one `warn` entry per diagnostic, `event: "orm-diag"`, with the `label` (table and operation, for example `apis.save fail`) and a `safe` summary object (for example `{"n":1,"ks":[0]}`: number of failed rows and their positions; or `{"errType":"Error"}`; a diagnostic without a summary has no `safe` field). The package passes `opt.funLog` to w-serv-orm for this (needs w-serv-orm 1.1.22 or later); the function is generated by wsemi's shared `genDiagFunLog` (wsemi 1.9.31 or later), whose normalization rules and options are documented in wsemi, and the keys that `safe` may carry are decided by w-serv-orm (see its README). The detail that w-serv-orm hands to `funLog` (primary keys, ORM error text, query conditions) is deliberately not logged (`genDiagFunLog` never reads it); the response to the caller and the log entry of the failed call (error key, ORM error text trimmed to 200 characters) are unchanged. The offline tools (`g_initialTestData.mjs`, `g_backupDb.mjs`) have no server log and keep w-serv-orm's default console summary, which contains no primary keys or data values.
+- `stop()` returns the same promise on repeated calls. If construction fails after resources were created, they are released before the error is thrown.
+- WWebApi does not register `process.on('unhandledRejection')` or `process.on('uncaughtException')`, and since w-serv-hapi 1.1.6 neither does w-serv-hapi. An unhandled rejection terminates the process (Node default), so run the service under a process manager such as PM2 or systemd.
+- Since w-syslog 1.0.33, a failure to write the log no longer terminates the service: it is reported on stderr (w-syslog emits `writeError`), and the service keeps running. Watch stderr to notice a log folder that cannot be written.
+- The published bundle (`main`) locates its statistics worker at first use (from the package's `server/` folder), so the package must be installed with its `server/` folder, as npm does by default.
+
+## 用法
+最小範例:於自己的專案根目錄存成 `.mjs` 並以 Node.js(`>=22.19.0`)執行。需另安裝資料庫轉接器 `npm i w-orm-lmdb`;前端檔由 `./node_modules/w-web-api/dist` 供應,故須在專案根目錄執行。固定之示範權杖只供本機試跑,勿用於他人連得到的環境。全部選項見上方 Installation 之範例與 JSDoc。
+
+```js
+import WOrm from 'w-orm-lmdb/src/WOrmLmdb.mjs'
+import getDiagShape from 'wsemi/src/getDiagShape.mjs'
+import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import WWebApi from 'w-web-api/dist/w-web-api.umd.js'
+
+//使用者身分由部署方判定; 正式環境請改為向單一登入系統查驗
+let getUserByToken = async (token) => {
+    if (token === 'token-for-demo') {
+        return { id: 'id-for-admin', name: 'admin', email: 'admin@example.com', isAdmin: 'y' }
+    }
+    return {}
+}
+let verifyClientUser = (user, from) => true //可依入口名 from 收緊
+let verifyAppUser = (user, from) => true
+
+let inst = WWebApi(WOrm, './db', 'wapis', getUserByToken, verifyClientUser, verifyAppUser, { serverPort: 11005 })
+inst.on('error', (err) => {
+    console.log('error', getDiagBriefErr(err)) //只印錯誤類別, 不印訊息與內容
+})
+await inst.ready()
+
+//取啟用中 API 之公開欄位清單(新資料庫尚無資料); 診斷輸出只印形狀, 不印資料值
+let res = await fetch('http://localhost:11005/api/getApisList?token=token-for-demo')
+let r = await res.json()
+console.log(getDiagShape(r), getDiagShape(r.msg))
+//=> (keys: state,msg) (array, length=0)
+
+//伺服器持續服務; 停止時: await inst.stop()
+```
 
 ## Upgrade Notes
 
@@ -217,7 +376,7 @@ let verifyClientUser = (user, from) => {
 
 ## Security: identity verification responsibility
 
-**身分驗證責任**：框架（w-converhp、w-serv-hapi、w-serv-webdata、w-serv-orm）不驗證 token，一律由本套件負責。連線閘（`verifyConn`）與執行身分（`getUserIdByToken`）皆須完整驗證（token 有效、本系統使用者存在且啟用、部署方授權）；hapi `apis` 路由各自驗證；函數層級另檢查角色或成員；公開入口只限列名者。（跨套件原則，見 `C:\opensrcOper\dspec\使用者身分驗證原則.md`。）
+**身分驗證責任**：框架（w-converhp、w-serv-hapi、w-serv-webdata、w-serv-orm）不驗證 token，一律由本套件負責。連線閘（`verifyConn`）與執行身分（`getUserIdByToken`）皆須完整驗證（token 有效、本系統使用者存在且啟用、部署方授權）；hapi `apis` 路由各自驗證；函數層級另檢查角色或成員；公開入口只限列名者。（跨套件之〈使用者身分驗證原則〉。）
 
 本套件之落實：
 - **角色（系統管理者）**：本套件**無自有使用者表**，系統管理者＝您的 `getUserByToken` 所回使用者之 `isAdmin` 為 `'y'`，其餘為一般使用者。判準只有一處（`assertAdmin`），後台與資料通道**一律只限系統管理者，不論您的 `verifyClientUser` 如何放行**（1.1.17 起，見 Upgrade Notes）；一般使用者唯一可用之入口為 `GET /api/getApisList?token=`（啟用中 API 之公開欄位清單，不含 `tokens`、`authConfigJson` 等憑證）。應用系統路由 `POST /syncAndReplaceTabs` 自 1.1.18 起同樣要求系統管理者等級（同一判準，且反查結果須經與瀏覽端相同之欄位檢查；您的 `verifyAppUser` 照舊先被呼叫、只能再收緊）。應用系統 token 之兩種用途（使用者用途、系統服務用途）以反查之 `isAdmin` 自然分流，本套件不另分辨；簽發何種應用系統 token 由專案方負責。
@@ -243,111 +402,5 @@ let verifyClientUser = (user, from) => {
 | `/api/main`：系統函數 `[sys:getFuncList]`、`[sys:getTableTags]`、`[sys:polling]` | 系統管理者（`sysFuncsPublic` 只列 `[sys:getFuncList]`，但連線閘與執行身分先擋，實際仍須有效身分；`[sys:getTableTags]`、輪詢須有效 `__sysToken__`，不帶 token 之輪詢被拒） | 連線閘（同上）→ 函數：執行身分 `:1018`（`getUserIdByToken`）；輪詢：w-serv-webdata 之輪詢關卡（`verifyPolling`）以同一 `getUserIdByToken` 反查本體 `__sysToken__`、不帶鍵者拒絕；設定 `server/WWebApi.mjs:1083`（`sysFuncsPublic`，1.1.19 起） |
 | `/api/ulctr`、`/api/slc`、`/api/dwgfn`、`/api/dwgf`、`/api/dw`（上傳、下載；本套件未註冊監聽，不受理） | 系統管理者（連線閘先擋；通過亦不受理） | 連線閘 `server/WWebApi.mjs:980`（`from` 為各入口名） |
 
-## Installation
-
-**Requirements**: Node.js `>=22.19.0` (`engines.node` in `package.json`). The proxy transport `undici` 8.x (`^8.12.3`) requires it; there is no fallback path for older Node.js versions.
-
-### Using npm(ES6 module):
-```alias
-npm i w-web-api
-```
-
-#### Example for server:
-> **Link:** [[dev source code](https://github.com/yuda-lyu/w-web-api/blob/master/srv.mjs)]
-```alias
-import WOrm from 'w-orm-lmdb/src/WOrmLmdb.mjs'
-import WWebApi from './server/WWebApi.mjs'
-import getSettings from './g_getSettings.mjs'
-
-
-//st
-let st = getSettings()
-
-let url = st.dbUrl
-let db = st.dbName
-let opt = {
-
-    serverPort: 11005, //integer 1–65535, otherwise construction throws 'invalid opt.serverPort'
-    subfolder: '', //mapi
-    urlRedirect: 'https://www.google.com/', //本機測試時得先編譯, 再瀏覽: http://localhost:11005/
-
-    webName: {
-        'eng': 'API Service',
-        'cht': 'API管理系統',
-    },
-    webDescription: {
-        'eng': 'A web service package as methods to send requests to and receive responses from an API.',
-        'cht': '一套以方法形式，用於發送請求至API並接收其回應的網頁服務套件。',
-    },
-    webLogo: 'data:image/svg+xml;base64,...',
-
-    //測試分頁代發請求預設拒絕內網與本機位址(見 Upgrade Notes); 需要連內網目標時放行:
-    // proxyAllowInternal: 'n', //'y' 整體關閉此拒絕(僅限可信任網路)
-    // proxyAllowList: ['127.0.0.1', '10.20.0.0/16', 'api.internal'], //只放行所列之 IP、CIDR、主機名
-
-}
-
-let getUserByToken = async (token) => {
-    // return {} //測試無法登入
-    if (token === '{token-for-application}') { //提供外部應用系統作為存取使用者(系統服務用途: 不綁使用者，須為系統管理者等級才可呼叫 POST /syncAndReplaceTabs)
-        return {
-            id: 'app:id-for-application',
-            name: 'application',
-            email: 'application@example.com',
-            isApp: 'y', //選用: 'y' 為應用系統 token 之反查結果，本套件不據以判斷等級，僅原樣交給 verifyClientUser 與 verifyAppUser
-            isAdmin: 'y',
-        }
-    }
-    if (token === 'sys') { //開發階段w-ui-loginout自動給予browser使用者(且位於localhost)的token為sys
-        return {
-            id: 'id-for-admin',
-            name: '測試者',
-            email: 'admin@example.com',
-            isAdmin: 'y',
-        }
-    }
-    console.log('invalid token') //勿印權杖值: 權杖等同憑證, 印出即落入 stdout 與行程管理器之擷取檔
-    console.log('於生產環境時得加入SSO等驗證token機制')
-    return {}
-}
-
-//from: 'getUserByToken'(登入檢查)、'getApisList'(一般使用者以 token 取 API 清單)、'main'(資料通道)、'upload-controller'|'upload-slice'|'download-get-filename'|'download-get-file'|'download'(w-converhp 其餘路由)
-//本套件已自行限制後台('getUserByToken')與資料通道('main' 等)只限系統管理者(getUserByToken 所回 isAdmin 為 'y'; 此函數先被呼叫, 只能再收緊),
-//故不必再以 isAdmin 判斷; 此處示範依 from 收緊: 其餘入口預設拒絕
-let verifyBrowserUser = (user, from) => {
-    // return false //測試無法登入
-    console.log('於生產環境時得加入限制瀏覽器使用者身份機制(例如排除特定帳號)')
-    return from === 'getUserByToken' || from === 'getApisList' || from === 'main'
-}
-
-//from: 目前只有 'syncAndReplaceTabs'(外部匯入)
-//本套件已自行要求應用系統路由之呼叫者為系統管理者等級(getUserByToken 所回 isAdmin 為 'y'; 此函數先被呼叫, 只能再收緊), 故不必再以 isAdmin 判斷
-let verifyAppUser = (user, from) => {
-    console.log('verifyAppUser/from', from) //勿印使用者物件: 內含 email、name 等個資, 印出即落入 stdout 與行程管理器之擷取檔
-    // return false //測試無法登入
-    console.log('於生產環境時得加入限制應用程式使用者身份機制(例如只放行特定應用系統之 id)')
-    return from === 'syncAndReplaceTabs'
-}
-
-//WWebApi
-let instWWebApi = WWebApi(WOrm, url, db, getUserByToken, verifyBrowserUser, verifyAppUser, opt)
-
-instWWebApi.on('error', (err) => {
-    console.log('error', err && err.name) //勿印整個錯誤物件: 其訊息可能含連線字串等憑證
-})
-
-//graceful shutdown: stops the server and releases the cache timer, database connections and log worker
-// await instWWebApi.stop()
-```
-
-#### Behavior notes (w-serv-orm 1.1.11 / w-serv-hapi 1.1.6 / w-syslog 1.0.33)
-- `opt.useCheckUser`, `opt.getUserById` and `opt.useExcludeWhenNotAdmin` have been removed: `procOrm` of w-serv-orm no longer authorizes users. Passing any of them with a value other than `undefined`, `null` or `false` throws at construction.
-- The data channel exposes table reads only: `apis.select` (used by the front-end sync) is allowed for authenticated users, and every write goes through `saveApi` / `deleteApi`. Calling `apis.insert`, `apis.save` or `apis.del` directly through `/api/main` now returns `invalid func[apis.<method>]`. The sync still delivers the whole table, including `tokens` and `authConfigJson`, but since 1.1.17 only to system administrators (the user returned by your `getUserByToken` has `isAdmin: 'y'`; the package enforces this itself, in addition to your `verifyClientUser`). Everyone else who holds a valid token can only call `GET /api/getApisList?token=` (enabled APIs, public fields only: never `tokens`, `authConfigJson` or the test settings). Since 1.1.16 (see "Behavior change since 1.1.16") the connection gate of the data channel (`verifyConn`) is token authentication plus your `verifyClientUser(user, from)`, where `from` is the w-converhp `apiType` (`'main'` for every data-channel call): a rejected user (or a `verifyClientUser` that throws, rejects or returns a falsy value) gets `permission denied` and nothing is executed. The execution identity (`getUserIdByToken`, the `__sysToken__` in the request body) gets the same complete check, and the `Authorization` header must use the `Bearer` scheme. The test tab's proxy refuses internal and local targets by default (`proxyAllowInternal`, `proxyAllowList`).
-- `/syncAndReplaceTabs` checks every row before it writes anything: a missing, empty or non-string `srcKey`, or a `srcKey` with HTML markup, longer than 1978 bytes in UTF-8, or repeated in the same batch rejects the whole batch with `errRowInvalid`; a row that carries an `id` (any value, even together with a valid `srcKey`) rejects the whole batch with `idNotAllowed`; existing data stays untouched. The endpoint is a `srcKey`-based differential sync (see "Breaking change since 1.1.15" and "Upgrading from 1.1.13 and earlier"); there is no compatibility for callers that still send `id` instead of `srcKey`, and no `delAll`, so locally owned fields of keyed rows are never cleared. A `srcKey` is a plain string key: values that start with `base64:` are decoded before use (as for every field), so a key that literally starts with `base64:` (for example an old `id` of that form being migrated) must itself be sent base64-encoded with the `base64:` prefix.
-- `id` values are generated by the system. Since w-serv-orm 1.1.11 a numeric id is stored as its string form; this no longer matters for the import, because an `id` sent by the caller is rejected (`idNotAllowed`) and a numeric `srcKey` is rejected (`errRowInvalid`, a `srcKey` must be a string).
-- Database failures are returned as language keys (`saveWriteFail` for writes, `getDataError` for reads) instead of the ORM's English text, which is written to the log.
-- Diagnostic output of w-serv-orm (a failed write, a rejected input, a caught ORM error) goes to the server log (`logFd`, default `./logs`) instead of the process's standard output: one `warn` entry per diagnostic, `event: "orm-diag"`, with the `label` (table and operation, for example `apis.save fail`) and a `safe` summary object (for example `{"n":1,"ks":[0]}`: number of failed rows and their positions; or `{"errType":"Error"}`; a diagnostic without a summary has no `safe` field). The package passes `opt.funLog` to w-serv-orm for this (needs w-serv-orm 1.1.22 or later); the function is generated by wsemi's shared `genDiagFunLog` (wsemi 1.9.31 or later), whose normalization rules and options are documented in wsemi, and the keys that `safe` may carry are decided by w-serv-orm (see its README). The detail that w-serv-orm hands to `funLog` (primary keys, ORM error text, query conditions) is deliberately not logged (`genDiagFunLog` never reads it); the response to the caller and the log entry of the failed call (error key, ORM error text trimmed to 200 characters) are unchanged. The offline tools (`g_initialTestData.mjs`, `g_backupDb.mjs`) have no server log and keep w-serv-orm's default console summary, which contains no primary keys or data values.
-- `stop()` returns the same promise on repeated calls. If construction fails after resources were created, they are released before the error is thrown.
-- WWebApi does not register `process.on('unhandledRejection')` or `process.on('uncaughtException')`, and since w-serv-hapi 1.1.6 neither does w-serv-hapi. An unhandled rejection terminates the process (Node default), so run the service under a process manager such as PM2 or systemd.
-- Since w-syslog 1.0.33, a failure to write the log no longer terminates the service: it is reported on stderr (w-syslog emits `writeError`), and the service keeps running. Watch stderr to notice a log folder that cannot be written.
-- The published bundle (`main`) locates its statistics worker at first use (from the package's `server/` folder), so the package must be installed with its `server/` folder, as npm does by default.
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-web-api/WWebApi.html).
