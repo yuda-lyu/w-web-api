@@ -1,6 +1,6 @@
 {
   "name": "w-web-api",
-  "version": "1.1.100",
+  "version": "1.1.101",
   "description": "管理API清單與說明文件並提供線上測試之網站服務",
   "main": "dist/w-web-api.umd.js",
   "engines": {
@@ -9,15 +9,15 @@
   "dependencies": {
     "json5": "^2.2.3",
     "undici": "^8.13.1",
-    "w-component-vue": "^2.5.95",
-    "w-data-collector": "^1.0.103",
-    "w-echarts-vue": "^1.0.73",
-    "w-md2html": "^1.1.75",
-    "w-serv-hapi": "^1.1.75",
-    "w-serv-orm": "^1.1.82",
-    "w-syslog": "^1.0.95",
-    "w-ui-loginout": "^1.0.90",
-    "wsemi": "^1.9.109"
+    "w-component-vue": "^2.5.96",
+    "w-data-collector": "^1.0.104",
+    "w-echarts-vue": "^1.0.74",
+    "w-md2html": "^1.1.76",
+    "w-serv-hapi": "^1.1.76",
+    "w-serv-orm": "^1.1.83",
+    "w-syslog": "^1.0.97",
+    "w-ui-loginout": "^1.0.91",
+    "wsemi": "^1.9.110"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -32,10 +32,10 @@
     "eslint-plugin-vue": "^9.10.0",
     "vue": "^2.7.16",
     "vuex": "^3.6.2",
-    "w-orm-lmdb": "^1.0.108",
+    "w-orm-lmdb": "^1.0.109",
     "w-package-tools": "^1.1.40",
-    "w-package-tools-e2e": "^1.0.80",
-    "w-screenctl": "^1.0.91"
+    "w-package-tools-e2e": "^1.0.81",
+    "w-screenctl": "^1.0.92"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
