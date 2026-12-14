@@ -1,5 +1,5 @@
 /*!
- * w-web-api v1.1.113
+ * w-web-api v1.1.114
  * (c) 2018-2021 yuda-lyu(semisphere)
  * Released under the MIT License.
  */
