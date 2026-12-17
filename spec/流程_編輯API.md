@@ -283,6 +283,31 @@
     - 雙語：eng / cht 各一輪。
     - 清理：各 case 起跑前還原 base seed。
 
+- **E2E-024**（2026-12-18 新增；觸控裝置別無途徑可見說明型提示，w-component-vue 2.5.108 起 WTooltip 之 `touchLongPress`）
+  - title: 觸控長按外部列之鎖頭與停用的刪除鈕，顯示說明
+  - description: 在觸控裝置（手機、平板）上，外部匯入的 API 沒有「滑鼠停留」可用，改以長按查看說明：長按左側樹狀清單該列的鎖頭、編輯頁欄位標籤旁的鎖頭，按住約 0.7 秒後顯示「由外部來源「ext-demo」匯入，於此為唯讀」；長按停用的「刪除」鈕同樣顯示「由外部來源匯入，不可在此刪除」。放開手指後說明再停留約 1.5 秒自動消失。只是輕點（短按）不顯示說明，也不會開啟刪除確認。便於確認在觸控裝置上也能得知哪些資料由外部來源管理、為何不能刪除。
+  - flow:
+    - 測試資料：同 E2E-013 前置（「取得API清單」為外部列；進站預設選取）。
+    - 操作（觸控；真瀏覽器之觸控輸入，由 CDP `Input.dispatchTouchEvent` 送 `touchStart`／`touchEnd`，瀏覽器產生 `pointerType: 'touch'` 之指標事件）：開 `/?token=sys` → 觸控短按樹狀清單該列鎖頭（約 80 ms）→ 觸控長按同一鎖頭（按住至說明出現）→ 放開 → 點「編輯／編輯」分頁（滑鼠）→ 同法短按、長按「Name／名稱」標籤旁鎖頭 → 同法短按、長按停用之「刪除／刪除」鈕。
+    - 驗證：
+      1. 語意（三處各一輪：樹狀清單鎖頭、欄位標籤鎖頭、停用之刪除鈕）：前置無顯示中之提示框；短按放開後再等逾長按判定時間（700 ms ＋ 500 ms）仍不顯示；長按起始 100 ms 內不顯示、其後出現且文字含說明原文（鎖頭：eng「Imported from external source "ext-demo". Read-only here.」／cht「由外部來源「ext-demo」匯入，於此為唯讀。」；刪除鈕：eng「Imported from an external source, so it cannot be deleted here.」／cht「由外部來源匯入，不可在此刪除。」）；放開後 200 ms 仍顯示，其後（隱藏時間 1500 ms）消失；觸控操作停用之刪除鈕後未出現刪除確認、DB 仍有該列。
+      2. 視覺：無標準圖（提示框為長按才出現之暫時狀態，同 E2E-013 之提示框，不入標準圖；§7.8 ①，以語意斷言守）。
+    - 雙語：eng / cht 各一輪。
+    - 清理：各 case 起跑前還原 base seed 並重做前置。
+    - 備註：長按時間（`touchLongPressTime` 預設 700 ms）與放開後隱藏時間（`touchHideTime` 預設 1500 ms）採 WTooltip 預設，`ExtMark.vue` 與 `LayoutContentEdit.vue` 之刪除鈕提示僅加 `:touchLongPress="true"`；停用鈕設 `pointer-events:none`，觸控點落在外層觸發區（`.WTooltipTrigger`）。觸控點選不顯示為 WTooltip 之行為（`pointerType` 排除 touch）。編號自 E2E-024 起：E2E-023 已由 `e2e-concurrent` 之「儲存成功後晚到之較舊推播」案使用（見 ADR-045），本案不重用。
+
+- **E2E-025**（2026-12-18 新增，同 E2E-024）
+  - title: 觸控長按混雜列的警告圖示，顯示說明
+  - description: 外部管理群組內沒有來源鍵的 API，左側樹狀清單名稱旁的警告圖示在觸控裝置上以長按查看說明：按住約 0.7 秒後顯示「群組「ext-demo」由外部來源管理，而此 API 無來源鍵，下次匯入若未以其 id 列入，它會被移除」，放開後約 1.5 秒自動消失；輕點（短按）不顯示。便於在觸控裝置上於下次匯入前得知該 API 會被移除。
+  - flow:
+    - 測試資料：同 E2E-013 前置；對象為「取得寵物清單」（group `ext-demo`、srcKey 空）。
+    - 操作（觸控，同 E2E-024）：開 `/?token=sys` → 於左樹搜尋「取得寵物清單」並點選 → 觸控短按該列警告圖示 → 觸控長按同一警告圖示（按住至說明出現）→ 放開。
+    - 驗證：
+      1. 語意：樹狀清單中恰有 1 個警告（`[data-ext-mark="warn"]`）；短按不顯示、長按顯示且文字含警告說明原文（eng「Group "ext-demo" is managed by an external source and this API has no source key, so the next import removes it」／cht「群組「ext-demo」由外部來源管理，而此 API 無來源鍵，下次匯入若未以其 id 列入，它會被移除」）、放開後仍顯示一段時間再消失（判準同 E2E-024）。
+      2. 視覺：無標準圖（同 E2E-024）。
+    - 雙語：eng / cht 各一輪。
+    - 清理：各 case 起跑前還原 base seed 並重做前置。
+
 ## 執行流程
 
 ### 改名（E2E-001）
@@ -374,7 +399,7 @@
 011  儲存成功 → emit('saved') → 回 docs；新基準不由「自己送出之值」承接，下次開啟編輯時重取自 store 列（伺服器保存之內容；含 clearXSS 改寫，如 a<b → a&lt;b）  [src/components/LayoutContentEdit.vue:submitSave]
 ```
 
-### 外部列受保護（E2E-013～E2E-018；2026-10-23，ADR-044，原則 5「開了外部同步就以外部為主」）
+### 外部列受保護（E2E-013～E2E-018、E2E-024～E2E-025；2026-10-23，ADR-044，原則 5「開了外部同步就以外部為主」）
 
 ```
 001  外部匯入（POST /syncAndReplaceTabs）寫入之列必帶 srcKey（缺 srcKey 或列帶 id 整批拒收；遷移前之舊列於首次匯入命中〔批次 srcKey 等於其 id〕時補 srcKey=id）；後台不可寫 srcKey（伺服器專有欄位）→ 「外部列」＝ srcKey 為非空字串者；「外部管理之 group」＝ 該 group 內存在至少一列外部列；「混雜列」＝ 外部管理 group 內 srcKey 為空之列  [server/syncApis.mjs:newRow][src/schema/contracts/externalRows.mjs:isExternalRow,getExternalGroups,isMixedRow]
@@ -388,6 +413,7 @@
 009  deleteApi → guardWrite write(rows): 原列為外部列 → reject deleteExternalRowDenied  [server/procApis.mjs:deleteApi]
 010  拒收一律零寫入（procOrm 未被呼叫）、srLog 記 kpfun-<op>-external（事件、鍵、欄位名／原因，不記值）；rejectWrite 以 kpRejectKey 原樣轉出語系鍵  [server/procApis.mjs:rejectWrite,logExternal]
 011  外部匯入不受此選項影響（照常新增／修改／刪除外部列）；刪除 srcKey 為空之列（混雜列或升版前舊同步／相容期所寫之無鍵列）時記 warn syncAndReplaceTabs-delNoSrcKey  [server/syncApis.mjs:syncApis]
+012  說明型提示於觸控下以長按顯示（2026-12-18，w-component-vue 2.5.108 之 WTooltip `touchLongPress`，長按 700 ms 顯示、放開後 1500 ms 隱藏，皆預設值）: 樹狀清單與欄位標籤之 ExtMark（鎖頭、警告）、停用之刪除鈕之 WTooltip 帶 `:touchLongPress="true"`；觸控點選不顯示（WTooltip 以 pointerType 排除 touch），滑鼠停留行為不變  [src/components/ExtMark.vue][src/components/LayoutContentEdit.vue]
 ```
 
 ## i18n 訊息粒度規則

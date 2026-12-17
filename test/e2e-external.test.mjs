@@ -1,4 +1,4 @@
-//e2e：API 編輯之外部列受保護（原則 5「開了外部同步就以外部為主」；規格 C:\opensrcOper\dspec\外部匯入之定義與機制.md 第 4、7 節；rulebook_backend.md R-EXT-LOCK-01；spec/流程_編輯API.md E2E-013～E2E-018；ADR-044）
+//e2e：API 編輯之外部列受保護（原則 5「開了外部同步就以外部為主」；規格 主控 dspec 之「外部匯入之定義與機制」第 4、7 節；rulebook_backend.md R-EXT-LOCK-01；spec/流程_編輯API.md E2E-013～E2E-018；ADR-044）
 //
 //重要流程（spec bullets）：
 //- E2E-013：外部列（srcKey 非空）——樹狀清單列旁顯示鎖頭；編輯頁上方顯示唯讀說明；群組與外部來源提供之欄位唯讀（鍵盤輸入無效）、權杖與測試設定可編輯並儲存成功（外部擁有欄位／srcKey／group 不變）；刪除鈕停用且停留顯示說明。
@@ -7,6 +7,8 @@
 //- E2E-016：lockExternalRows:'n'（後端以設定檔重啟）——回到升版前行為：無鎖頭與說明、欄位可編輯、可儲存、可在外部管理 group 新增。
 //- E2E-017：編輯中之後台列被匯入「只補 srcKey」（內容相同、摘要不變）——畫面轉為外部列、草稿保留，權杖仍可儲存（舊畫面之空 srcKey 回聲不被誤拒）。
 //- E2E-018：同上但草稿含外部擁有欄位之修改——儲存被拒並出現「已被他人更新」提示與重新載入鈕，重新載入後可存。
+//- E2E-024：外部列之鎖頭（樹狀清單列、編輯頁欄位標籤）與停用之刪除鈕——觸控下以長按顯示說明（w-component-vue WTooltip touchLongPress）：短按不顯示，長按達預設時間後顯示原文，放開後經隱藏時間消失。
+//- E2E-025：混雜列之警告圖示——同上，觸控長按顯示「下次匯入會被移除」說明。
 //
 //前置（直接寫 DB，E2E-012 同例；非 UI 可造成）：base seed 之「取得API清單」改為外部列（group ext-demo、srcKey ext-key-1），「取得寵物清單」為同 group 之混雜列（srcKey 空）。
 //act 走真實 user 路徑（搜尋、點樹、點分頁、Pattern D 鍵盤輸入、點按鈕、真滑鼠停留）；assert：UI user-facing 觀察 + DB 副作用 + pixel baseline。多語 eng/cht 皆跑。
@@ -437,6 +439,101 @@ async function runE2E018(page, lang) {
 }
 
 
+//觸控長按之說明提示（E2E-024、E2E-025；w-component-vue WTooltip 之 touchLongPress 預設：按住 700 ms 顯示、放開後 1500 ms 隱藏；兩處說明型提示皆不另設時間）
+//真觸控（L2 等價）: 以 CDP Input.dispatchTouchEvent 於目標中心送 touchStart／touchEnd，瀏覽器產生 pointerType='touch' 之原生指標事件（非 dispatchEvent 偽造；不需 hasTouch）
+let TOUCH_PRESS_MS = 700
+
+//按下（touchStart），回傳放開函數（touchEnd 並關閉 CDP session）
+async function touchStart(page, target) {
+    await target.scrollIntoViewIfNeeded()
+    let box = await target.boundingBox()
+    assert.ok(box, '觸控目標須在畫面內')
+    let pt = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    let cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] })
+    return async function release() {
+        try {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        }
+        finally {
+            await cdp.detach()
+        }
+    }
+}
+
+//目前是否有顯示中之提示框（WTooltip 掛 body 之 .WPopperFix；內容以 v-if 渲染，隱藏時 display:none 且無文字）
+let tipShown = (page) => page.evaluate(() => [...document.querySelectorAll('.WPopperFix')].some((e) => getComputedStyle(e).display !== 'none' && (e.innerText || '').trim() !== ''))
+
+//觸控長按顯示說明之完整檢查（目標須為帶 WTooltip 觸發層之元素；停用鈕以 pointer-events:none 使事件落在外層觸發區，亦以按鈕中心為觸控點）
+//①短按（點選）: 放開後再等逾長按判定時間仍不顯示 ②長按: 按住初期不顯示、達預設時間後顯示且文字含原文 ③放開後隱藏時間內仍顯示、其後消失
+async function assertTouchLongPressTip(page, target, tipText, label) {
+    assert.strictEqual(await tipShown(page), false, `${label}: 前置無顯示中之提示框`)
+
+    //①短按
+    let release = await touchStart(page, target)
+    await page.waitForTimeout(80)
+    await release()
+    await page.waitForTimeout(TOUCH_PRESS_MS + 500)
+    assert.strictEqual(await tipShown(page), false, `${label}: 觸控短按不顯示說明`)
+
+    //②長按
+    release = await touchStart(page, target)
+    try {
+        await page.waitForTimeout(100)
+        assert.strictEqual(await tipShown(page), false, `${label}: 按住未達長按時間不顯示`)
+        await waitUntilExist(page, `${label} long-press shown`, () => [...document.querySelectorAll('.WPopperFix')].some((e) => getComputedStyle(e).display !== 'none' && (e.innerText || '').trim() !== ''), { timeout: 6000 })
+        let txt = (await page.locator('.WPopperFix:visible').allInnerTexts()).join('\n')
+        assert.ok(txt.includes(tipText), `${label}: 長按顯示說明原文「${tipText}」，實際「${txt}」`)
+    }
+    finally {
+        await release()
+    }
+
+    //③放開後仍顯示一段時間（隱藏時間 1500 ms 內），其後消失
+    await page.waitForTimeout(200)
+    assert.strictEqual(await tipShown(page), true, `${label}: 放開後隱藏時間內仍顯示`)
+    await waitUntilExist(page, `${label} touch hidden`, () => ![...document.querySelectorAll('.WPopperFix')].some((e) => getComputedStyle(e).display !== 'none' && (e.innerText || '').trim() !== ''), { timeout: 8000 })
+}
+
+//E2E-024 真實 user path（觸控）：①開 /?token=sys（進站選取「取得API清單」＝外部列）②樹狀清單列旁之鎖頭：短按不顯示、長按顯示說明、放開後消失 ③點「編輯」分頁（滑鼠）→「名稱」標籤旁之鎖頭同上
+//④停用之刪除鈕：短按不顯示且不開確認框、長按顯示說明、放開後消失
+async function runE2E024(page, lang) {
+    let shots = {}
+    let t = L[lang]
+    let lb = t.lbl
+    await gotoApiWorkspace(page, lang)
+    await treeRowWith(page, 'lock').first().waitFor({ state: 'visible', timeout: 10000 })
+
+    //步驟1：樹狀清單之鎖頭（外部列＝唯一 1 個）
+    assert.strictEqual(await treePanel(page).locator('[data-ext-mark="lock"]').count(), 1)
+    await assertTouchLongPressTip(page, treePanel(page).locator('[data-ext-mark="lock"]').first(), t.lockTip, '樹狀清單鎖頭')
+
+    //步驟2：編輯頁欄位標籤旁之鎖頭
+    await openEdit(page, lang)
+    await assertTouchLongPressTip(page, rowOf(page, lb.name).locator('[data-ext-mark="lock"]').first(), t.lockTip, '欄位標籤鎖頭')
+
+    //步驟3：停用之刪除鈕（觸控點選＝短按無反應，不開確認框、DB 仍有該列）
+    let delBtn = page.locator('button[data-delete-locked="y"]')
+    assert.ok(await delBtn.isDisabled(), '刪除鈕停用')
+    await assertTouchLongPressTip(page, delBtn, t.delTip, '停用刪除鈕')
+    assert.ok(!(await page.evaluate(() => document.body.innerText || '')).includes(t.confirmDel), '觸控點選或長按停用之刪除鈕不開確認框')
+    assert.ok(await dbRow(NAME_A), '觸控操作停用之刪除鈕後 DB 仍有該列')
+    return shots
+}
+
+//E2E-025 真實 user path（觸控）：①搜尋並點「取得寵物清單」（混雜列）②樹狀清單列旁之警告圖示：短按不顯示、長按顯示說明、放開後消失
+async function runE2E025(page, lang) {
+    let shots = {}
+    let t = L[lang]
+    await gotoApiWorkspace(page, lang)
+    await pickByName(page, lang, NAME_B)
+    await treeRowWith(page, 'warn').first().waitFor({ state: 'visible', timeout: 10000 })
+    assert.strictEqual(await treePanel(page).locator('[data-ext-mark="warn"]').count(), 1)
+    await assertTouchLongPressTip(page, treePanel(page).locator('[data-ext-mark="warn"]').first(), t.mixedTip, '樹狀清單警告')
+    return shots
+}
+
+
 // ===================================================================
 // 案例宣告與案例管線（比對端與 REGEN 產製端共用）
 // ===================================================================
@@ -475,6 +572,20 @@ let casesY = [
         stages: [],
         allowEmpty: true, //以語意斷言守(被拒訊息、提示與重新載入鈕之標準圖樣式同 E2E-007)
         prepare: prepareExtPromo,
+    },
+    {
+        name: 'E2E-024-touch-longpress-ext',
+        title: (lang) => `E2E-024 [${lang}] 外部列: 觸控長按鎖頭與停用刪除鈕顯示說明`,
+        run: runE2E024,
+        stages: [],
+        allowEmpty: true, //提示框為停留／長按才出現之暫時狀態，不入標準圖（同 E2E-013），以語意斷言守
+    },
+    {
+        name: 'E2E-025-touch-longpress-warn',
+        title: (lang) => `E2E-025 [${lang}] 混雜列: 觸控長按警告圖示顯示說明`,
+        run: runE2E025,
+        stages: [],
+        allowEmpty: true, //同 E2E-024
     },
 ]
 let casesN = [

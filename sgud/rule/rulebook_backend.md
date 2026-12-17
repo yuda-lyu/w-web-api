@@ -171,7 +171,7 @@
   5. 與基準比對之先後: 持舊基準者先得 `saveStale`, 持最新基準或不帶基準者得上列拒收鍵.
   6. **檢查之值即寫入之值**(外審 sol 後補強): `group` 須為合法形狀(缺欄/null/合法 Unicode 字串, `isValidGroupValue`; 陣列、數字、布林、物件、孤立代理字元 → `errApiRowInvalid`; 僅選項開啟時檢查); 外部列通過守門後只寫 `id` 與本系統擁有欄位(`pickLocalFields`); 主鍵只讀一次(`let id = row.id` 快照); group 比對用寫入後之值(`normGroup`: clearXSS＋toWellFormed). 判準: 守門讀到之值必須即實際寫入之值, 不得讓等價比較放行後仍原值寫入.
   7. 稽核(`g_auditExternalRows.mjs`)另列「group 非字串之歷史列」(不自動刪除).
-- **前端**(`LayoutContent.vue`／`LayoutContentEdit.vue`／`ExtMark.vue`): 樹狀清單外部列鎖頭、混雜列警告(tooltip); 編輯頁外部列上方唯讀說明、13 欄 `readonly`＋方法唯讀框＋標籤鎖頭、刪除鈕 `disabled` 並附 tooltip; 混雜列上方警告但不鎖; 群組欄即時提示並於儲存前擋下(不送出). 平時不渲染(`v-if`), 既有畫面與標準圖不變.
+- **前端**(`LayoutContent.vue`／`LayoutContentEdit.vue`／`ExtMark.vue`): 樹狀清單外部列鎖頭、混雜列警告(tooltip); 編輯頁外部列上方唯讀說明、13 欄 `readonly`＋方法唯讀框＋標籤鎖頭、刪除鈕 `disabled` 並附 tooltip; 混雜列上方警告但不鎖; 群組欄即時提示並於儲存前擋下(不送出). 平時不渲染(`v-if`), 既有畫面與標準圖不變. **說明提示於觸控下以長按顯示**(2026-12-18; w-component-vue 2.5.108 起 WTooltip 觸控點選不顯示, 以 `touchLongPress` 啟用長按, 時間用預設〔按住 700 ms 顯示、放開後 1500 ms 隱藏〕): `ExtMark.vue`(鎖頭、警告; 樹狀清單列與編輯頁欄位標籤共用)與 `LayoutContentEdit.vue` 停用刪除鈕之 WTooltip 皆帶 `:touchLongPress="true"`; 測試 `e2e-external` E2E-024(鎖頭兩處、停用刪除鈕)、E2E-025(警告圖示). 盤點: `git grep -n ":touchLongPress=" -- src`(應恰 2 處, 為上列兩個 .vue; 截斷型名稱提示〔`Layout.vue`〕不在此規則範圍).
 - **混雜資料處置(原則 3)**: 不鎖、不自動刪除; 前端警告、匯入刪除時記 warn、`g_auditExternalRows.mjs` 升版前盤點; 下次匯入行為不變(批次未以 `id` 列入者被刪, 以 `id` 列入者保留並補 `srcKey = id`), README Upgrade Notes 一致.
 - **站點全集**(後台寫入入口): `saveApi`(新增、修改)、`deleteApi`; 資料通道只開 `select`(R-DC-1), 無其他寫入入口; 匯入(`syncApis`)為外部入口, 不在守門範圍.
 - **盤點指令**: `git grep -n "lockExternalRows" -- server src srv.mjs README.md`; `git grep -nE "isExternalRow|getExternalChanged|isBlockedByExternalGroup" -- server src`(應只在 procApis、externalRows、兩個 .vue); 稽核資料 `node g_auditExternalRows.mjs`.
@@ -187,6 +187,7 @@
 | 混雜列不鎖、下次匯入行為與提示 | `api-externalRows`「混雜資料」、`e2e-external` E2E-015 |
 | 選項 `'n'` 回舊行為 | `api-externalRows`「選項 n」、`unit-procApis-external`(lockExternalRows=false)、`e2e-external` E2E-016 |
 | 前端唯讀與提示 | `e2e-external` E2E-013、E2E-014 |
+| 說明提示於觸控下以長按顯示(w-component-vue `touchLongPress`); 短按不顯示、長按達預設時間顯示原文、放開後經隱藏時間消失 | `e2e-external` E2E-024(樹狀清單鎖頭、欄位標籤鎖頭、停用刪除鈕)、E2E-025(混雜列警告圖示) |
 
 ## 呼叫者身分驗證:資料通道連線閘(R-CONNGATE-01; 跨套件規格 `dspec/w-web呼叫者身分驗證.md` 規則 1~6; 使用者 2026-10-23 裁示〈凡能使用內部函數者一律以 token 驗證呼叫者, 無例外〉; ADR-048, api-run01)
 

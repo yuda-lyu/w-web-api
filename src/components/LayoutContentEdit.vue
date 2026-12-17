@@ -255,11 +255,12 @@
                 {{$t('save')}}
             </button>
 
-            <!-- 外部列不可由後台刪除: 刪除鈕停用(disabled＋pointer-events:none，使停留落在外層觸發區)並以 tooltip 說明 -->
+            <!-- 外部列不可由後台刪除: 刪除鈕停用(disabled＋pointer-events:none，使停留落在外層觸發區)並以 tooltip 說明(觸控下以長按顯示: touchLongPress) -->
             <WTooltip
                 :isolated="true"
                 :placement="'top'"
                 :maxWidth="320"
+                :touchLongPress="true"
                 v-if="!isNew && isExt"
             >
                 <template v-slot:trigger>
