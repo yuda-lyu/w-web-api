@@ -1,8 +1,8 @@
 //unit-consoleSites：console 輸出站點之全集不變式（ADR-057，取代 ADR-033／048 之「console 印使用者物件，記錄不修」；2026-11-24 起摘要函數改用 wsemi 共用函數，ADR-063）。
-//規格依據：C:\opensrcOper\dspec\診斷輸出與遮罩.md D1「單一實作」、D2「預設不輸出資料值」（使用者 2026-10-29 裁示）、輸入參數之檢測機制.md §6 V20「訊息與 throw 前之 console 皆不含輸入值」。
+//規格依據：dspec〈診斷輸出與遮罩〉 D1「單一實作」、D2「預設不輸出資料值」（使用者 2026-10-29 裁示）、輸入參數之檢測機制.md §6 V20「訊息與 throw 前之 console 皆不含輸入值」。
 //範圍：伺服端出口——server/**、srv.mjs、g_*.mjs、toolg/**、src/schema/**（前後端共用之 schema，funTest 於伺服端執行）；瀏覽器端 src/ 其餘檔案與 test/ 不在此（見 sgud/rule/rulebook_backend.md R-CONSOLE-01〈站點全集〉）。
 //作法：掃描器（test/tools/consoleSites.mjs，以 eslint 之 AST）逐一檢視每個 console 站點之每個引數，只准：字面值、樣板字串（其 ${} 皆安全）、
-//核可之輸出函數（maskTok／getDiagShape／getDiagBriefErr／pickErrName／pickErrCode）、筆數（.length）、typeof，或 test/tools/consoleSites.mjs 之 EXEMPT 清單所列（刻意不套，各附理由）；
+//核可之輸出函數（maskDiagToken／getDiagShape／getDiagBriefErr）、筆數（.length）、typeof，或 test/tools/consoleSites.mjs 之 EXEMPT 清單所列（刻意不套，各附理由）；
 //其餘（裸識別字、成員存取、物件字面值等）一律判為「可能輸出資料值」而失敗。新增站點若直接印變數，此檔轉紅，須改印形狀或列入 EXEMPT（附理由）。
 //SITE-006／007（D1）：伺服端不得另有 shapeOf／errBrief／typeOf／payloadShape 等本地摘要實作，形狀與錯誤類別摘要一律經 wsemi getDiagShape／getDiagBriefErr。
 //環境變數 CONSOLE_SITES_ROOT 可指向另一份原始碼樹（修前紅對 HEAD 副本、變異測試對變異副本重跑同一檔，副本放 ./tmp/）。
@@ -17,9 +17,13 @@ import { scanCode, scanRoot, listFiles, freshExempt } from './tools/consoleSites
 let fdTest = path.dirname(fileURLToPath(import.meta.url))
 let ROOT = process.env.CONSOLE_SITES_ROOT ? path.resolve(process.env.CONSOLE_SITES_ROOT) : path.resolve(fdTest, '..')
 
-//伺服端各檔之 getDiagShape(／getDiagBriefErr( 呼叫數(2026-11-24 盤點; 新增或移除站點須先判定其引數, 再更新本表)
+//伺服端各檔之 getDiagShape(／getDiagBriefErr( 呼叫數(2026-12-18 盤點; 新增或移除站點須先判定其引數, 再更新本表)
 const WSEMI_CALLS = {
     'server/WWebApi.mjs': { shape: 32, err: 4 }, //shapeOf 11＋typeOf 12(建構參數 7 加 keys:false)＋payloadShape 之 5 站(其中 4 站另附 rows 形狀, 共 9 次呼叫)
+    'server/ormErrKey.mjs': { shape: 0, err: 1 }, //srLog 之 orm 欄(D6, ADR-064)
+    'server/procProxy.mjs': { shape: 0, err: 1 }, //代打 fetch 失敗之 srLog 摘要
+    'server/srLog.mjs': { shape: 2, err: 1 }, //logText(非字串)／logKey(名單外)／logResKey(非固定鍵形狀)
+    'server/syncApis.mjs': { shape: 9, err: 1 }, //srLog 之 group 形狀(8 站)＋orm 摘要
     'srv.mjs': { shape: 2, err: 2 },
 }
 
@@ -51,6 +55,9 @@ describe('unit-consoleSites (console 輸出站點全集：只准形狀、型別�
             `console.log('payload', payloadShape(payload))`,
             `console.log('x', describeShape(v))`,
             `console.log('x', describeErr(err))`,
+            //ADR-064：本套件自寫之遮罩與名稱過濾已停用，舊名不再核可
+            `console.log('token', maskTok(token))`,
+            `console.log('SSO error', pickErrName(err), pickErrCode(err))`,
         ]
         for (let code of bad) {
             let sites = scanCode(code)
@@ -60,10 +67,9 @@ describe('unit-consoleSites (console 輸出站點全集：只准形狀、型別�
         let good = [
             `console.log('user', getDiagShape(user))`,
             `console.log('invalid url', getDiagShape(url, { keys: false }))`,
-            `console.log('token', maskTok(token))`,
+            `console.log('token', maskDiagToken(token))`,
             `console.log('err', getDiagBriefErr(err))`,
             `console.log('SSO error', getDiagBriefErr(err, { nested: ['cause'] }))`,
-            `console.log('SSO error', pickErrName(err), pickErrCode(err))`,
             `console.log('rows', rs.length)`,
             'console.log(`rows[' + D + '{rows.length}] invalid`)',
             `console.log('a' + 'b')`,
@@ -135,10 +141,10 @@ describe('unit-consoleSites (console 輸出站點全集：只准形狀、型別�
         }
     })
 
-    //規格 D1（單一實作）：伺服端無本地之形狀／錯誤類別摘要實作——shapeOf／errBrief／typeOf／payloadShape 不得再有定義、匯出或呼叫（排程第 603 項改用 wsemi；
-    //  修前 server/maskLog.mjs 定義並匯出 shapeOf、errBrief, WWebApi.mjs 內另有 typeOf、payloadShape 兩個閉包）; maskLog.mjs 之匯出只剩 M 契約（maskTok、maskQuery、maskUrl）與 K 契約之名稱／代碼形狀過濾（pickErrName、pickErrCode）
-    it('SITE-006 D1 單一實作：伺服端無本地 shapeOf／errBrief／typeOf／payloadShape（定義、匯出、呼叫皆無）; maskLog.mjs 匯出表只含 M／K 契約', function() {
-        let OLD = ['shapeOf', 'errBrief', 'typeOf', 'payloadShape']
+    //規格 D1（單一實作）：伺服端無本地之形狀／錯誤類別摘要與遮罩實作——shapeOf／errBrief／typeOf／payloadShape 不得再有定義、匯出或呼叫（排程第 603 項改用 wsemi）；
+    //  maskTok／maskQuery／maskUrl／maskOrm／maskCtrl 亦同（ADR-064 起權杖與網址遮罩一律 wsemi maskDiagToken／maskDiagHttpUrl, server/maskLog.mjs 已刪）
+    it('SITE-006 D1 單一實作：伺服端無本地之摘要與遮罩函數（定義、匯出、呼叫皆無）; server/maskLog.mjs 已刪', function() {
+        let OLD = ['shapeOf', 'errBrief', 'typeOf', 'payloadShape', 'maskTok', 'maskQuery', 'maskUrl', 'maskOrm', 'maskCtrl']
         let hits = []
         for (let rel of listFiles(ROOT)) {
             let code = fs.readFileSync(path.join(ROOT, rel), 'utf8')
@@ -153,12 +159,8 @@ describe('unit-consoleSites (console 輸出站點全集：只准形狀、型別�
                 }
             }
         }
-        assert.deepStrictEqual(hits, [], `伺服端不得再有本地摘要函數之定義、匯出或呼叫（改用 wsemi getDiagShape／getDiagBriefErr）:\n${hits.join('\n')}`)
-        let mask = fs.readFileSync(path.join(ROOT, 'server', 'maskLog.mjs'), 'utf8')
-        let exp = /export\s*\{([^}]*)\}/.exec(mask)
-        assert.ok(exp !== null, 'maskLog.mjs 應有 export { … }')
-        let names = exp[1].split(',').map((s) => s.trim()).filter((s) => s !== '')
-        assert.deepStrictEqual(names, ['maskTok', 'maskQuery', 'maskUrl', 'pickErrName', 'pickErrCode'])
+        assert.deepStrictEqual(hits, [], `伺服端不得再有本地摘要或遮罩函數之定義、匯出或呼叫（改用 wsemi getDiagShape／getDiagBriefErr／maskDiag*）:\n${hits.join('\n')}`)
+        assert.ok(!fs.existsSync(path.join(ROOT, 'server', 'maskLog.mjs')), 'server/maskLog.mjs 應已刪除')
     })
 
     //接線: 站點之 getDiagShape／getDiagBriefErr 皆自 wsemi 匯入（不得另匯他處或自寫）; 各檔呼叫數已盤點（變異: 一處改回舊寫法或漏改, 轉紅）
@@ -182,7 +184,7 @@ describe('unit-consoleSites (console 輸出站點全集：只准形狀、型別�
         assert.deepStrictEqual(got, WSEMI_CALLS, '各檔之 getDiagShape(／getDiagBriefErr( 呼叫數與盤點不符（新增或移除站點須先判定引數，再更新 WSEMI_CALLS）')
     })
 
-    //srv.mjs 之 console 站點(SSO 查詢失敗、WWebApi error 事件)之錯誤多為 fetch 例外: undici 把系統錯誤碼放在 cause.code(unit-maskLog DIAG-007 以真實 fetch 失敗證明), 原 pickErrCode 即先取 cause.code;
+    //srv.mjs 之 console 站點(SSO 查詢失敗、WWebApi error 事件)之錯誤多為 fetch 例外: undici 把系統錯誤碼放在 cause.code(unit-diagContract DIAG-007 以真實 fetch 失敗證明), 原 pickErrCode 即先取 cause.code;
     //  改用 getDiagBriefErr 後須宣告 { nested: ['cause'] }, 否則代碼遺失(變異: 拿掉 nested, 本案轉紅)
     it('SITE-008 srv.mjs 之 getDiagBriefErr 呼叫皆宣告 nested: [cause]', function() {
         let code = fs.readFileSync(path.join(ROOT, 'srv.mjs'), 'utf8')

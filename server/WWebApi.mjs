@@ -21,6 +21,7 @@ import evEmit from 'wsemi/src/evEmit.mjs'
 import genDiagFunLog from 'wsemi/src/genDiagFunLog.mjs'
 import getDiagShape from 'wsemi/src/getDiagShape.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import maskDiagToken from 'wsemi/src/maskDiagToken.mjs'
 import WServHapiServer from 'w-serv-hapi/src/WServHapiServer.mjs'
 import WServOrm from 'w-serv-orm/src/WServOrm.mjs'
 import { SAFE_KEYS } from 'w-serv-orm/src/safeKeys.mjs'
@@ -33,8 +34,7 @@ import createSyncApis from './syncApis.mjs'
 import createLockSave from './lockSave.mjs'
 import getLockExternalRows from './getLockExternalRows.mjs'
 import staEvent from './staLogs/staEvent.mjs'
-import srLogInit from './srLog.mjs'
-import { maskTok } from './maskLog.mjs'
+import srLogInit, { logResKey } from './srLog.mjs'
 import { wrapInjected } from './wrapInjected.mjs'
 import getOptDataChannel from './getOptDataChannel.mjs'
 import { pickLoginUser } from './pickLoginUser.mjs'
@@ -160,7 +160,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     //console 診斷一律不印資料值，只印型別、鍵名或固定詞彙（跨套件規格〈診斷輸出與遮罩〉D1 單一實作、D2、〈輸入參數之檢測機制〉V20；ADR-057、ADR-063）：
     //- 無效建構參數只給型別（getDiagShape(v, { keys: false })：連鍵名亦不列，同 w-serv-orm 1.1.22 對無效參數之處置）：url 可為含帳密之連線字串, 誤傳含帳密之連線設定物件時, 印出其值即洩漏憑證；
     //  其餘參數（含 opt.serverPort）同一規則（誤傳之字串或物件亦可能帶憑證）
-    //- 使用者物件、請求本體、查詢參數等物件只給鍵名（wsemi getDiagShape：至多 20 鍵、單鍵至多 32 字、控制字元換 ?；請求本體另附 rows 之形狀）；權杖仍經 maskTok（M 契約）
+    //- 使用者物件、請求本體、查詢參數等物件只給鍵名（wsemi getDiagShape：至多 20 鍵、單鍵至多 32 字、控制字元換 ?；請求本體另附 rows 之形狀）；權杖經 wsemi maskDiagToken（前後各至多 4 字＋長度、陣列逐元素、其他型別只給型別）
     //- 外來錯誤（ORM、WServHapiServer、檔案系統）只給錯誤類別與白名單代碼（wsemi getDiagBriefErr 之 { errType, errCode? } 物件直印；不取 message 與 stack）；錯誤本身仍原樣拋出，不動 reject／throw 之內容
     //盤點與判定見 test/unit-consoleSites.test.mjs（站點全集不變式）與 test/api-logLeak.test.mjs（以含識別值之測資觸發各站點）
 
@@ -290,8 +290,9 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     //srLog（後端 log；錯誤一律 log err-key 供識別，對齊 w-web-sso）。為本建構子第一個副作用（起 log worker、清舊 log），其後之建構失敗須釋放之（R-RES-1）
     let srLog = srLogInit(opt)
 
-    //印權杖一律經 ./maskLog.mjs 之 maskTok（M 契約：前後各至多 4 字＋長度、陣列逐元素、其他型別只給型別；ADR-033）；
-    //印整包查詢參數（req.query）一律只給鍵名（wsemi getDiagShape）：原 maskQuery 只遮 token 鍵、其餘參數值照印，不合 D2（ADR-057；maskQuery 仍留於 maskLog.mjs 與 unit-maskLog，屬四 repo 共同之 M 契約）
+    //印權杖一律經 wsemi maskDiagToken（前後各至多 4 字＋長度、陣列逐元素、其他型別只給型別；ADR-033、ADR-064）；
+    //印整包查詢參數（req.query）一律只給鍵名（wsemi getDiagShape）（ADR-057）。
+    //寫入 srLog 之內容依 dspec〈診斷輸出與遮罩〉D6（ADR-064；處置函數見 ./srLog.mjs）：使用者主鍵、事件名、固定結果鍵可原文；後端與資料庫之錯誤只寫 getDiagBriefErr 摘要；資料值不寫
 
     //注入函數一律經 wrapInjected（W 契約，ADR-033）：以包裝版取代參數，之後本函數內之呼叫皆為包裝版（原始參數無從直接呼叫）。
     //上游同步拋錯或 reject 視同否定結果：getUserByToken → null（等同查無）、verifyClientUser／verifyAppUser → false（等同無權限），
@@ -299,11 +300,11 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     //（原第四個注入函數 opt.getUserById 隨 w-serv-orm 1.1.9 移除該設定而刪除，給予即由上方 checkOptRemoved 拒絕；ADR-033 #5 作廢，ADR-038）
     //why：注入函數常包裝 w-web-sso 對外 helper，舊版 helper 失敗時 reject 夾完整網址（含介接權杖與使用者權杖），原本經 await 原樣上拋，
     //經 HTTP 回應、srLog、stdout 與 error 事件外流（修正前探測 w-web-sso tmp/probe-v3/result-before.json 實證）。
-    let wrapInjectedLog = (name, fn, failValue) => {
+    let wrapInjectedLog = (label, fn, failValue) => { //label 為下列三處固定之函數名字面值
         return wrapInjected(fn, {
             failValue,
             onFail: (info) => {
-                srLog.warn({ event: `inject-${name}-fail`, ...info })
+                srLog.warn({ event: `inject-${label}-fail`, ...info })
             },
         })
     }
@@ -346,7 +347,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                 return result
             }
             catch (err) {
-                srLog.error({ event: ev, err })
+                srLog.error({ event: ev, err: logResKey(err) })
                 return Promise.reject(err)
             }
         }
@@ -361,7 +362,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                 return await fn(...args)
             }
             catch (err) {
-                srLog.error({ event, err })
+                srLog.error({ event, err: logResKey(err) })
                 throw err
             }
         }
@@ -379,7 +380,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     let { proxyRequestByUser, close: closeProxy } = procProxy({ srLog, isAllowTarget, targetPolicy: proxyTargetPolicy, lockSave })
 
 
-    //procApis（srLog：procOrm 失敗時記原文、對外回語系鍵，R-ERR-1）
+    //procApis（srLog：procOrm 失敗時記錯誤摘要、對外回語系鍵，R-ERR-1、R-LOG-01）
     //withTabLocks／guardWrite 取自 WServOrm 同一實例: saveApi、deleteApi 與外部匯入(syncApis)共用同一把 apis 表鎖（多人同時編輯規格第7節）
     let { getApisList, getPublicApisList, saveApi, deleteApi } = procApis({ woItems, procOrm, ds, lockSave, srLog, withTabLocks, guardWrite, lockExternalRows })
 
@@ -451,7 +452,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
         //check
         if (!iseobj(user)) {
-            console.log(`token`, maskTok(token))
+            console.log(`token`, maskDiagToken(token))
             console.log(`can not find the user from token`)
             return Promise.reject('errUserNotFound')
         }
@@ -494,7 +495,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     }
 
 
-    //assertAdmin：系統管理者判準之單一擁有者（R-ADMINONLY-01，ADR-051；規格 C:\opensrcOper\dspec\使用者身分驗證原則.md 二.4：函數層級須另檢查角色，不得只靠部署方之授權設定）。
+    //assertAdmin：系統管理者判準之單一擁有者（R-ADMINONLY-01，ADR-051；規格 dspec〈使用者身分驗證原則〉 二.4：函數層級須另檢查角色，不得只靠部署方之授權設定）。
     //本套件無自有使用者表，系統管理者＝token 經部署方 getUserByToken 所回使用者之 isAdmin 嚴格等於 'y'（checkUser 已限值域為 'y'／'n'）；其餘一律為一般使用者。
     //後台（/api/getUserByToken 之登入檢查）與資料通道（連線閘、執行身分，經 authToken）都只限系統管理者，無論部署方之 verifyClientUser 如何放行（部署方只能再收緊）；
     //一般使用者唯一可用之入口為 GET /api/getApisList（公開欄位清單，R-PUBLICAPIS-01）。isAdmin 取自 getUserByToken 所回之原物件（鉤子拿到的是拷貝，改寫不影響此判斷）。
@@ -510,7 +511,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
     //authToken：資料通道之 token 完整驗證＝token 認證（getTokenUser：解析呼叫者、欄位齊備）＋部署方注入之授權鉤子 verifyClientUser(user, from)＋系統管理者（assertAdmin，套件自行強制），回傳使用者。
     //連線閘（p.checkToken，驗標頭 token）與執行身分（getUserIdByToken，驗本體 __sysToken__）共用此一處，使兩個 token 各經同等完整之驗證（R-CONNGATE-01、R-EXECID-01、R-ADMINONLY-01，ADR-048、ADR-050、ADR-051；
-    //規格 C:\opensrcOper\dspec\w-web呼叫者身分驗證.md 規則 3、4）。from 為入口名，供部署方區分入口；與 /api/getUserByToken 之登入檢查（getAndVerifyClientUser）為同一鉤子、
+    //規格 dspec〈w-web呼叫者身分驗證〉 規則 3、4）。from 為入口名，供部署方區分入口；與 /api/getUserByToken 之登入檢查（getAndVerifyClientUser）為同一鉤子、
     //同一否定語意（拋錯或 reject 視同 false，wrapInjected）。部署方授權不通過 reject 'errUserNoPermission'，非系統管理者 reject 'errUserNotAdmin'
     //（呼叫端記 srLog；連線閘回 permission denied，執行身分回固定 key，皆不回顯 token 與使用者資料）。
     //認證在前、授權在後、角色最後：未通過認證者不呼叫鉤子；系統管理者檢查在部署方鉤子之後，故部署方只能再收緊、不能放寬。
@@ -578,7 +579,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
 
     //getAndVerifyAppUser：應用入口（POST /syncAndReplaceTabs）之 token 完整驗證＝token 認證（getTokenUser：與瀏覽端同一欄位檢查）＋部署方 verifyAppUser(user, from)＋系統管理者等級（assertAdmin），回傳使用者
-    //（A-1，C5；api-run01〔任務 20261024182736〕，使用者 2026-10-24 定案之 token 權責，跨套件原則 C:\opensrcOper\dspec\使用者身分驗證原則.md 二之一）。
+    //（A-1，C5；api-run01〔任務 20261024182736〕，使用者 2026-10-24 定案之 token 權責，跨套件原則 dspec〈使用者身分驗證原則〉 二之一）。
     //token 種類：使用者 token 代表登入者；應用系統 token（getUserByToken 所回 isApp 'y'）分使用者用途（反查回所綁使用者之實際資料，能用之服務＝所綁使用者以自己 token 能用者）
     //與系統服務用途（不綁使用者，反查回 id 'app:<金鑰主鍵>'、isAdmin 'y'，能用系統管理者之服務）。本套件不簽發 token 亦不分辨用途，一律以反查之 isAdmin 判等級（與 assertAdmin 同一判準）：
     //綁一般使用者者與一般使用者同被拒、綁系統管理者者與系統管理者同放行、系統服務用途放行；是否簽發系統服務用途或綁系統管理者之應用系統 token 由專案方負責。
@@ -760,7 +761,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                     //check
                     if (!isestr(token)) {
                         console.log('req.query', getDiagShape(get(req, 'query')))
-                        console.log('token', maskTok(token))
+                        console.log('token', maskDiagToken(token))
                         console.log('[API]getUserByToken/check token: invalid token')
                         return Promise.reject('errTokenNoPermission')
                     }
@@ -770,7 +771,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
                     //check
                     if (!iseobj(user)) {
-                        console.log('token', maskTok(token))
+                        console.log('token', maskDiagToken(token))
                         console.log('[API]getUserByToken/check user: invalid user')
                         return Promise.reject('errTokenNoPermission')
                     }
@@ -813,7 +814,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                     //check
                     if (!isestr(token)) {
                         console.log('req.query', getDiagShape(get(req, 'query')))
-                        console.log('token', maskTok(token))
+                        console.log('token', maskDiagToken(token))
                         console.log('[API]getApisList/check token: invalid token')
                         return Promise.reject('errTokenNoPermission')
                     }
@@ -823,7 +824,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
                     //check
                     if (!iseobj(user)) {
-                        console.log('token', maskTok(token))
+                        console.log('token', maskDiagToken(token))
                         console.log('[API]getApisList/check user: invalid user')
                         return Promise.reject('errTokenNoPermission')
                     }
@@ -914,7 +915,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                     //check
                     if (!isestr(token)) {
                         console.log('req.query', getDiagShape(get(req, 'query')))
-                        console.log('token', maskTok(token))
+                        console.log('token', maskDiagToken(token))
                         console.log('[API]syncAndReplaceTabs/check token: invalid token')
                         return Promise.reject('errTokenNoPermission')
                     }
@@ -942,7 +943,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
                     //check
                     if (!iseobj(user)) {
-                        console.log('token', maskTok(token))
+                        console.log('token', maskDiagToken(token))
                         console.log('[API]syncAndReplaceTabs/check user: invalid user')
                         return Promise.reject('errTokenNoPermission')
                     }
@@ -952,7 +953,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
                     //check userId
                     if (!isestr(userId)) {
-                        console.log('token', maskTok(token))
+                        console.log('token', maskDiagToken(token))
                         console.log('user', getDiagShape(user))
                         console.log('[API]syncAndReplaceTabs/check userId: invalid userId')
                         return Promise.reject('errTokenNoPermission')
@@ -999,7 +1000,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
             //身分驗證責任：框架（w-converhp、w-serv-hapi、w-serv-webdata、w-serv-orm）不驗證 token，一律由本套件負責。連線閘（verifyConn）與執行身分（getUserIdByToken）
             //皆須完整驗證（token 有效、本系統使用者存在且啟用、部署方授權）；hapi apis 路由各自驗證；函數層級另檢查角色或成員；公開入口只限列名者。
-            //（跨套件標準註解，見 C:\opensrcOper\dspec\使用者身分驗證原則.md 第三節；本套件之落實見 README 〈Security: identity verification responsibility〉。）
+            //（跨套件標準註解，見 dspec〈使用者身分驗證原則〉 第三節；本套件之落實見 README 〈Security: identity verification responsibility〉。）
 
             //token：Authorization 須為 Bearer 方案（見 reBearerAuth），方案不符視為未帶 token
             let m = reBearerAuth.exec(isestr(authorization) ? authorization : '')
@@ -1009,7 +1010,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
             //check
             if (!isestr(token)) {
                 console.log('apiType', apiType)
-                console.log('authorization', maskTok(authorization))
+                console.log('authorization', maskDiagToken(authorization))
                 console.log('invalid token')
                 srLog.error({ event: 'verifyConn', err: 'errTokenNoPermission', apiType }) //認證失敗須入 log 供稽核/統計（CLAUDE.md「log 記錄要點」）
                 return false
@@ -1017,7 +1018,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
             //checkToken：套件層連線閘＝「token 認證」（解析 user + 驗欄位齊備）＋部署方注入之授權鉤子 verifyClientUser(user, apiType)（R-CONNGATE-01，ADR-048）＋系統管理者（assertAdmin，R-ADMINONLY-01，ADR-051：資料通道一律只限系統管理者，部署方只能再收緊）。
             //套件於其餘部分不自訂「誰可用」之政策（細部政策屬部署方，由其提供之 getUserByToken / verifyClientUser / verifyAppUser 決定），但所有非公開入口一律套用部署方之鉤子、不略過
-            //（跨套件規格 C:\opensrcOper\dspec\w-web呼叫者身分驗證.md 規則 1、3；修正 ADR-022、ADR-038 原「連線層只認證、不套 verifyClientUser」之設計）。
+            //（跨套件規格 dspec〈w-web呼叫者身分驗證〉 規則 1、3；修正 ADR-022、ADR-038 原「連線層只認證、不套 verifyClientUser」之設計）。
             //資料通道之表操作另由 authorizeExec（getOptDataChannel.mjs）只放行 select（寫入只經 kpFunExt），procOrm 不做授權（w-serv-orm 1.1.9 起）。詳見 spec/設計要點與取捨.md（ADR-022、ADR-038、ADR-048）。
             //checkToken 失敗會 throw（err-key），原本直接向上拋致認證失敗不入 log；此處攔截記錄後原樣再拋，行為不變。
             let b
@@ -1025,7 +1026,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                 b = await p.checkToken(token, apiType)
             }
             catch (err) {
-                srLog.error({ event: 'verifyConn', err, apiType })
+                srLog.error({ event: 'verifyConn', err: logResKey(err), apiType })
                 throw err
             }
 
@@ -1035,9 +1036,9 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
         getUserIdByToken: async (token) => { //可使用async或sync函數
             //身分驗證責任：框架（w-converhp、w-serv-hapi、w-serv-webdata、w-serv-orm）不驗證 token，一律由本套件負責。連線閘（verifyConn）與執行身分（getUserIdByToken）
             //皆須完整驗證（token 有效、本系統使用者存在且啟用、部署方授權）；hapi apis 路由各自驗證；函數層級另檢查角色或成員；公開入口只限列名者。
-            //（跨套件標準註解，見 C:\opensrcOper\dspec\使用者身分驗證原則.md 第三節；本套件之落實見 README 〈Security: identity verification responsibility〉。）
+            //（跨套件標準註解，見 dspec〈使用者身分驗證原則〉 第三節；本套件之落實見 README 〈Security: identity verification responsibility〉。）
             //
-            //執行身分（R-EXECID-01，ADR-050；規格 C:\opensrcOper\dspec\w-web呼叫者身分驗證.md 規則 4，C3）：w-serv-webdata 於執行每個資料通道函數（kpFunExt、表操作、系統函數）之前
+            //執行身分（R-EXECID-01，ADR-050；規格 dspec〈w-web呼叫者身分驗證〉 規則 4，C3）：w-serv-webdata 於執行每個資料通道函數（kpFunExt、表操作、系統函數）之前
             //以請求本體之 __sysToken__ 呼叫本函數取得 userId，此 token 與連線閘所驗之 Authorization 標頭 token 來自不同欄位、可為不同值（框架不比對兩者；w-serv-orm 1.1.10 起亦不做使用者檢查）。
             //故「反查使用者」即驗證身分之步驟，須與連線閘同等完整：token 認證（解析、欄位齊備）＋部署方授權 verifyClientUser(user, 'main')，共用 authToken，兩個 token 各經完整驗證。
             //修正前只取外部 getUserByToken 之 id：標頭為放行者、本體為被 verifyClientUser 拒絕者（或欄位不齊者）時函數照常執行並以被拒者之身分寫入（api-run01 實測）。
@@ -1050,9 +1051,9 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                 user = await authToken(token, 'main')
             }
             catch (err) {
-                console.log('token', maskTok(token))
+                console.log('token', maskDiagToken(token))
                 console.log('can not verify the user from token for execution')
-                srLog.error({ event: 'getUserIdByToken', err: isestr(err) ? err : 'errUserIdMissing' }) //err 為 authToken 之 reject key（固定字串）；非字串者（不應出現）只記固定 key
+                srLog.error({ event: 'getUserIdByToken', err: isestr(err) ? logResKey(err) : 'errUserIdMissing' }) //err 為 authToken 之 reject key（固定字串, 形狀不合者只給摘要）；非字串者（不應出現）只記固定 key
                 return Promise.reject('errUserIdMissing')
             }
             return get(user, 'id', '') //authToken 通過 getTokenUser／checkUser，id 必為非空字串

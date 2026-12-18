@@ -3,7 +3,10 @@ import { Agent, fetch } from 'undici'
 import isestr from 'wsemi/src/isestr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
-import { maskTok, maskUrl, pickErrName, pickErrCode } from './maskLog.mjs'
+import maskDiagToken from 'wsemi/src/maskDiagToken.mjs'
+import maskDiagHttpUrl from 'wsemi/src/maskDiagHttpUrl.mjs'
+import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import { logText, logResKey } from './srLog.mjs'
 import createTargetPolicy, { createGuardedLookup, isBlockedTargetError } from './proxyTargetPolicy.mjs'
 
 
@@ -51,7 +54,7 @@ function toPairs(v) {
 
 function procProxy(opt = {}) {
 
-    //srLog（後端 log；錯誤一律 log err-key，另記不含憑證之細因供排查：標頭名與固定原因、經 maskUrl 之網址、錯誤名稱與代碼；ADR-033）
+    //srLog（後端 log；錯誤一律 log err-key，另記不含憑證與請求內容之細因供排查：標頭名與固定原因、經 maskDiagHttpUrl（keepPath）之網址、錯誤類別與代碼；ADR-033、ADR-064）
     let srLog = get(opt, 'srLog', null)
 
     //isAllowTarget：部署方之目標位址檢核函數；首跳與轉址之每一跳皆檢核，收到之網址即實際將送出者（首跳為併入 query 後之 href，轉址跳為 Location 解析後之 href）。
@@ -106,6 +109,9 @@ function procProxy(opt = {}) {
     //denyTarget：內建位址政策拒絕（帶 err-key 與原因類別，由 send 之 catch 記 srLog 後回 err-key）
     let denyTarget = (reason, hop) => Object.assign(new Error('target not allowed'), { errKey: 'errReqTargetNotAllowed', targetReason: reason, hop })
 
+    //denyRedirect：轉址鏈拒絕（帶 err-key 與本模組組成之說明 redirectDetail；說明內之網址呼叫端已遮罩），由 send 之 catch 記 srLog 後回 err-key
+    let denyRedirect = (errKey, redirectDetail) => Object.assign(new Error('redirect refused'), { errKey, redirectDetail })
+
     //lockSave：後端雙擊防護（依使用者占位，見 lockSave.mjs，ADR-034），由 WWebApi 建立並注入（與 procApis 共用同一 cacheSt）；
     //為 proxyRequestByUser 之必要依賴，未注入時其以 TypeError reject 而不送出（fail-closed）
     let lockSave = get(opt, 'lockSave', null)
@@ -143,7 +149,7 @@ function procProxy(opt = {}) {
 
         //headers（剝除 ksHeaderStrip，其餘原樣；Headers 對重複鍵依 Fetch 標準合併）
         //逐對 try/catch 才知道是哪個標頭非法。非法名／值（Headers 拋 TypeError，其 message 含標頭值或名稱原文，可能為第三方憑證）：
-        //srLog 只記標頭名與固定原因、不記值與錯誤原文（ADR-033）；名稱本身非法時連名稱亦依 M 契約遮罩。回前端只給 err-key
+        //srLog 只記標頭名與固定原因、不記值與錯誤原文（ADR-033）；名稱來自請求端故單行化限長（logText），名稱本身非法時（可能整行貼入「Authorization: Bearer …」）依權杖遮罩（maskDiagToken）。回前端只給 err-key
         let headers = new Headers()
         for (let [k, v] of toPairs(get(inp, 'headers', {}))) {
             if (ksHeaderStrip.includes(k.toLowerCase())) {
@@ -155,7 +161,7 @@ function procProxy(opt = {}) {
             catch (err) {
                 if (srLog) {
                     let validName = reHeaderName.test(k)
-                    srLog.error({ event: 'proxyRequest-headers', err: 'errProxyRequestFailed', header: validName ? k : maskTok(k), reason: validName ? 'invalidHeaderValue' : 'invalidHeaderName' })
+                    srLog.error({ event: 'proxyRequest-headers', err: 'errProxyRequestFailed', header: validName ? logText(k) : maskDiagToken(k), reason: validName ? 'invalidHeaderValue' : 'invalidHeaderName' })
                 }
                 return Promise.reject('errProxyRequestFailed')
             }
@@ -213,8 +219,9 @@ function procProxy(opt = {}) {
         let r
         let t0 = Date.now()
         let hops = 0
+        let signal = null
         try {
-            let signal = AbortSignal.timeout(timeout) //整條轉址鏈共用同一 timeout
+            signal = AbortSignal.timeout(timeout) //整條轉址鏈共用同一 timeout
             let curUrl = u
             let curMethod = method
             let curBody = data
@@ -255,22 +262,22 @@ function procProxy(opt = {}) {
                     await res.body.cancel() //釋放此跳之連線
                 }
                 hops += 1
-                //轉址鏈拒絕之訊息只入 srLog（回前端為 errKey）；網址一律經 maskUrl（捨棄 query／userinfo——第三方權杖與帳密所在；ADR-033）
+                //轉址鏈拒絕之說明只入 srLog（回前端為 errKey）；網址一律經 maskDiagHttpUrl（keepPath：只留 origin＋pathname，捨棄 query／userinfo——第三方權杖與帳密所在；ADR-033、ADR-064）
                 if (hops > MAX_REDIRECTS) {
-                    throw Object.assign(new Error(`too many redirects (> ${MAX_REDIRECTS}), last: ${maskUrl(curUrl.href)}`), { errKey: 'errProxyRequestFailed' })
+                    throw denyRedirect('errProxyRequestFailed', `too many redirects (> ${MAX_REDIRECTS}), last: ${maskDiagHttpUrl(curUrl.href, { keepPath: true })}`)
                 }
                 let nextUrl
                 try {
                     nextUrl = new URL(loc, curUrl)
                 }
                 catch (err) {
-                    throw Object.assign(new Error(`invalid redirect location: ${maskUrl(loc)}`), { errKey: 'errProxyRequestFailed' })
+                    throw denyRedirect('errProxyRequestFailed', `invalid redirect location: ${maskDiagHttpUrl(loc, { keepPath: true })}`)
                 }
                 if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
-                    throw Object.assign(new Error(`unsupported redirect protocol: ${maskUrl(nextUrl.href)}`), { errKey: 'errProxyRequestFailed' })
+                    throw denyRedirect('errProxyRequestFailed', `unsupported redirect protocol: ${maskDiagHttpUrl(nextUrl.href, { keepPath: true })}`)
                 }
                 if (!(await isTargetAllowed(nextUrl.href))) {
-                    throw Object.assign(new Error(`redirect target not allowed: ${maskUrl(nextUrl.href)}`), { errKey: 'errReqTargetNotAllowed' })
+                    throw denyRedirect('errReqTargetNotAllowed', `redirect target not allowed: ${maskDiagHttpUrl(nextUrl.href, { keepPath: true })}`)
                 }
                 //方法／body 改寫（Fetch 標準 §4.4）
                 let toGet = (res.status === 303 && curMethod !== 'GET' && curMethod !== 'HEAD') || ((res.status === 301 || res.status === 302) && curMethod === 'POST')
@@ -324,15 +331,18 @@ function procProxy(opt = {}) {
 
         }
         catch (err) {
-            //刻意拒絕（帶 errKey）：log 細節後回該 err-key。內建位址政策之拒絕（帶 targetReason）只記原因類別與跳數、不記目標位址；轉址鏈之其餘拒絕記經 maskUrl 之訊息
+            //刻意拒絕（帶 errKey）：log 細節後回該 err-key。內建位址政策之拒絕（帶 targetReason）只記原因類別與跳數、不記目標位址；轉址鏈之其餘拒絕記本模組組成之說明（redirectDetail, 網址已遮罩）
             let errKey = get(err, 'errKey', '')
             if (isestr(errKey)) {
                 if (srLog) {
-                    if (isestr(get(err, 'targetReason', ''))) {
-                        srLog.error({ event: 'proxyRequest-target', err: errKey, reason: err.targetReason, hop: err.hop })
+                    let targetReason = get(err, 'targetReason', '')
+                    if (isestr(targetReason)) {
+                        let hop = get(err, 'hop')
+                        srLog.error({ event: 'proxyRequest-target', err: logResKey(errKey), reason: targetReason, hop })
                     }
                     else {
-                        srLog.error({ event: 'proxyRequest-redirect', err: errKey, msg: get(err, 'message', '') })
+                        let redirectDetail = get(err, 'redirectDetail', '')
+                        srLog.error({ event: 'proxyRequest-redirect', err: logResKey(errKey), msg: logText(redirectDetail) })
                     }
                 }
                 return Promise.reject(errKey)
@@ -344,10 +354,13 @@ function procProxy(opt = {}) {
                 }
                 return Promise.reject('errReqTargetNotAllowed')
             }
-            //fetch 例外（timeout/DNS/連線拒絕/受限標頭/網址含 userinfo）：只記 err.name 與 cause.code（名稱／代碼形狀才記），不記 message——
-            //其原文可能含完整網址（`Request cannot be constructed from a URL that includes credentials: <網址>`；ADR-033）；回前端只給 err-key
+            //fetch 例外（timeout/DNS/連線拒絕/受限標頭/網址含 userinfo）：只記錯誤類別與 cause 鏈之白名單代碼（wsemi getDiagBriefErr），不記 message——
+            //其原文可能含完整網址（`Request cannot be constructed from a URL that includes credentials: <網址>`；ADR-033、ADR-064）；回前端只給 err-key
+            //本模組之唯一中止來源為整體逾時: signal 已中止時 errName 記固定詞 'TimeoutError'(DOMException 之 name 為取值器, 摘要只能得 'Error')
             if (srLog) {
-                srLog.error({ event: 'proxyRequest-fetch', err: 'errProxyRequestFailed', errName: pickErrName(err), errCode: pickErrCode(err) })
+                let brief = getDiagBriefErr(err, { nested: ['cause'] })
+                let timedOut = signal !== null && signal.aborted === true
+                srLog.error({ event: 'proxyRequest-fetch', err: 'errProxyRequestFailed', errName: timedOut ? 'TimeoutError' : brief.errType, errCode: brief.errCode || '' })
             }
             return Promise.reject('errProxyRequestFailed')
         }

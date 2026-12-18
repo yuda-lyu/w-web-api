@@ -3,6 +3,11 @@ import get from 'lodash-es/get.js'
 import isfun from 'wsemi/src/isfun.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import { ormFail } from './ormErrKey.mjs'
+import { logKey } from './srLog.mjs'
+
+
+//methodNames: 寫入 srLog 之方法名固定集合(w-serv-orm procOrm 支援者; 本套件之 methodsExec 只開放 select)
+let methodNames = ['select', 'insert', 'save', 'del', 'delAll', 'mix']
 
 
 /**
@@ -14,7 +19,7 @@ import { ormFail } from './ormErrKey.mjs'
  *   原綁之 insert / save / del 使直打 /api/main 者可繞過上述防護, 一併收斂.
  * - authorizeExec 只放行 userId 為非空字串之 select; 其餘記 srLog 後 reject 語系鍵 'errUserNoPermission'(w-serv-webdata 以拒絕值原樣為回應之 msg).
  *   getUserIdByToken 已 fail-closed(查無即 reject), userId 空字串之分支為防禦.
- * - operOrm 之失敗改回語系鍵(R-ERR-1): select → 'getDataError', 原文入 srLog.
+ * - operOrm 之失敗改回語系鍵(R-ERR-1): select → 'getDataError', 錯誤摘要入 srLog(表名與方法名在固定集合內者照記, 其餘只記形狀; R-LOG-01).
  *
  * @param {Object} deps 輸入依賴物件
  * @param {Object} deps.ds 輸入資料表設定(src/schema)
@@ -33,10 +38,13 @@ function getOptDataChannel({ ds, woItems, procOrm, srLog } = {}) {
     //tableNames, 全部資料表皆同步(前端以 select 取整表)
     let tableNames = keys(ds)
 
+    //logNames: 請求端之表名與方法名寫入 srLog 前, 在固定集合內者照記, 其餘只給形狀(D6)
+    let logNames = (tableName, methodName) => ({ tableName: logKey(tableName, tableNames), methodName: logKey(methodName, methodNames) })
+
     //operOrm
     let operOrm = async (userId, tableName, methodName, input) => {
         return procOrm(userId, tableName, methodName, input)
-            .catch(ormFail({ srLog, event: 'dataChannel', key: methodName === 'select' ? 'getDataError' : 'saveWriteFail', info: { tableName, methodName } }))
+            .catch(ormFail({ srLog, event: 'dataChannel', key: methodName === 'select' ? 'getDataError' : 'saveWriteFail', info: logNames(tableName, methodName) }))
     }
 
     //authorizeExec
@@ -45,7 +53,7 @@ function getOptDataChannel({ ds, woItems, procOrm, srLog } = {}) {
             return true
         }
         if (isfun(get(srLog, 'error'))) {
-            srLog.error({ event: 'authorizeExec', err: 'errUserNoPermission', tableName, methodName })
+            srLog.error({ event: 'authorizeExec', err: 'errUserNoPermission', ...logNames(tableName, methodName) })
         }
         return Promise.reject('errUserNoPermission')
     }

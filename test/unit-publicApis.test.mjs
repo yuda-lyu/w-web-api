@@ -135,8 +135,8 @@ describe('unit-publicApis (公開欄位白名單與投影)', function() {
             assert.ok(!JSON.stringify(out).includes('SECRET-'))
         })
 
-        it('P09 procOrm 失敗（reject 字串／Error）→ reject 語系鍵 getDataError（不外洩原文），原文入 srLog（event api-getApisList-orm）', async function() {
-            for (let err of ['failed to read data: SYNTH-ORM-SECRET', new Error('SYNTH-ORM-SECRET')]) {
+        it('P09 procOrm 失敗（reject 字串／Error）→ reject 語系鍵 getDataError（不外洩原文），srLog 只記摘要（event api-getApisList-orm）', async function() {
+            for (let [err, brief] of [['failed to read data: SYNTH-ORM-SECRET', '(string)'], [new Error('SYNTH-ORM-SECRET'), '(Error)']]) {
                 let logs = []
                 let srLog = { error: (o) => logs.push(o) }
                 let { getPublicApisList } = mk(async () => Promise.reject(err), srLog)
@@ -152,6 +152,8 @@ describe('unit-publicApis (公開欄位白名單與投影)', function() {
                 assert.strictEqual(logs.length, 1)
                 assert.strictEqual(logs[0].event, 'api-getApisList-orm')
                 assert.strictEqual(logs[0].err, 'getDataError')
+                assert.strictEqual(logs[0].orm, brief)
+                assert.ok(!JSON.stringify(logs).includes('SYNTH-ORM-SECRET'), '原文不得入 srLog')
             }
         })
 

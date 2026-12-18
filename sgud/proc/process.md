@@ -12,9 +12,9 @@
 
 ## 跑全套: e2e 多開（`shardE2e`）, 2026-11-04 起
 
-- **關聯**: `test/tools/e2eShard.json`（`ports`、`instances`、`officialOnly`、`exclude`、`durations`）; `test/tools/e2e-setup.mjs`／`run-e2e-isolated.mjs` 之 `resolveE2ePort`; 主控工具 `C:/opensrcOper/tools/full-suite.mjs`; 規則 `rulebook_test.md` R-SHARD-01~07; 工具規格 `w-package-tools-e2e` README §2.10、§2.11.
+- **關聯**: `test/tools/e2eShard.json`（`ports`、`instances`、`officialOnly`、`exclude`、`durations`）; `test/tools/e2e-setup.mjs`／`run-e2e-isolated.mjs` 之 `resolveE2ePort`; 主控工具 `<主控工具夾>/full-suite.mjs`; 規則 `rulebook_test.md` R-SHARD-01~07; 工具規格 `w-package-tools-e2e` README §2.10、§2.11.
 - **判斷**: 要「全套」（含 e2e 全部 7 檔、109 案）且想省時間 → 用多開, 約 6.5～7 分（`npm test` 約 21～25 分）。多開只跑**比對**、不寫標準圖; 要產製／重產標準圖一律在正式實例（不設 `E2E_PORT_OFFSET`、`E2E_REGEN=1`）. `npm test` 指令與行為不變, 仍可用.
-- **處理**: `node C:/opensrcOper/tools/full-suite.mjs C:/opensrc/開源-JS-411-8-w-web-api/w-web-api [--log-base <前綴>]`（detached 啟動、分段等待; 內部自行取鎖, 不要再包鎖; 先 `rest`〔非 e2e, 約 3 分〕後 `e2e`〔`--lock-exclusive`, 約 6.5 分, 不含等鎖〕; 離開碼 0＝兩段皆綠）。**多開期間不要在正式目錄同時跑 `e2e-apitest`／`api-*`**（固定埠）。正式目錄跑過 e2e（`npm test`、單檔 mocha、REGEN）會因 `npm run build` 清空 `dist/` 而刪掉**已入版控**之 `dist/index.tmp`、`dist/w-web-api.umd.js(.map)` 並改寫 `tableTags-web-api.json`（多開的實例有自己的 `dist`, 不動正式目錄）; 這是產物, 結束時用 `git cat-file blob HEAD:<檔>` 以原位元組寫回並逐檔比對回驗（不要用 `git archive`: 本機 `core.autocrlf=true`, 其輸出為 CRLF, 會讓 `git status` 標 M）. 新增／改名 e2e 檔後先 `node node_modules/w-package-tools-e2e/tools/shardE2e.mjs --plan` 看分組, 含固定埠或位址列連線者加入 `officialOnly`.
+- **處理**: `node <主控工具夾>/full-suite.mjs <套件根> [--log-base <前綴>]`（detached 啟動、分段等待; 內部自行取鎖, 不要再包鎖; 先 `rest`〔非 e2e, 約 3 分〕後 `e2e`〔`--lock-exclusive`, 約 6.5 分, 不含等鎖〕; 離開碼 0＝兩段皆綠）。**多開期間不要在正式目錄同時跑 `e2e-apitest`／`api-*`**（固定埠）。正式目錄跑過 e2e（`npm test`、單檔 mocha、REGEN）會因 `npm run build` 清空 `dist/` 而刪掉**已入版控**之 `dist/index.tmp`、`dist/w-web-api.umd.js(.map)` 並改寫 `tableTags-web-api.json`（多開的實例有自己的 `dist`, 不動正式目錄）; 這是產物, 結束時用 `git cat-file blob HEAD:<檔>` 以原位元組寫回並逐檔比對回驗（不要用 `git archive`: 本機 `core.autocrlf=true`, 其輸出為 CRLF, 會讓 `git status` 標 M）. 新增／改名 e2e 檔後先 `node node_modules/w-package-tools-e2e/tools/shardE2e.mjs --plan` 看分組, 含固定埠或位址列連線者加入 `officialOnly`.
 
 ## 資料初始化與測試 seed
 
@@ -27,7 +27,7 @@
 - **關聯**: `package.json` scripts 之 `test`(唯一 script, 全域 §16.5 標準字串); 各層指令見 rulebook「測試配置」; `test/tools/run-e2e-isolated.mjs`.
 - **判斷**: `npm test` 是跨套件批次維護、確認套件能完整測試之統一入口, **字串固定不得改、不加 scripts 變體**(單一 mocha 進程依檔名序 api → e2e → unit; 2026-10-14 紀錄 238 passing 約 13 分鐘); agent 自身要驗證什麼一律自編指令.
 - **判斷(整批失敗先查共享資源)**: 前幾案通過、之後連續逾時「app ready」, 或 `e2e-init` 報「dist/index.html 不存在」→ 先以 `ls --full-time dist dist/js` 與測試輸出檔時間、`git log` 發布提交時間比對, 看 `dist` 是否在測試期間被發布流程改寫(因果鏈見 experience「發布流程與全跑重疊」); 是則屬環境干擾, 不是產品或套件回歸.
-- **判斷(測試鎖, 主控 2026-10-14 更正)**: 鎖只限制「同時開瀏覽器之 e2e」數量, 兩槽 `C:/opensrcOper/tmp/locks/web-tests` 或 `web-tests-b` 取得其一即可(寫 `owner.txt`, 一個指令一取一放, 只刪自己取得之那一槽並回驗, 不得刪他人之鎖); 不開瀏覽器之 unit、api 與參考部署驗收(T7)不必持鎖, 但須自行備份並還原 `dist` / `tableTags-web-api.json`(api 之 harness 會 build). 執行期間新開而存活之 chrome 須以父行程判斷歸屬(他路線同時段之 e2e 亦會被計入).
+- **判斷(測試鎖, 主控 2026-10-14 更正)**: 鎖只限制「同時開瀏覽器之 e2e」數量, 兩槽 `主控之 web 測試鎖目錄` 或 `web-tests-b` 取得其一即可(寫 `owner.txt`, 一個指令一取一放, 只刪自己取得之那一槽並回驗, 不得刪他人之鎖); 不開瀏覽器之 unit、api 與參考部署驗收(T7)不必持鎖, 但須自行備份並還原 `dist` / `tableTags-web-api.json`(api 之 harness 會 build). 執行期間新開而存活之 chrome 須以父行程判斷歸屬(他路線同時段之 e2e 亦會被計入).
 - **處理**: 超過 2 分鐘 `run_in_background` 等完成通知; 全跑前先備份 `dist` 至 `./tmp/dist-backup/`, 測完還原(harness 之 build 會清掉發布產物 `index.tmp`、umd 檔; `e2e-init` 為測注入語系亦會改寫 `dist/index.tmp`), 還原後 `git status --short dist` 應只剩執行期產生之 `index.html`; 發布流程進行中不跑全跑, 遇干擾則待發布結束後重跑一次. 臨時檔只落 `test/_tmp/`(setup 之 cleanup 與各檔 `after` 刪), 失敗三聯組落 `./testPending/` 不自動刪. lint 逐檔 `npx eslint <檔>`(`.vue` 加 `--ext .vue`), **不跑 `npm run lint`**(`vue-cli-service lint` 預設會自動改檔); 新增錯誤數以 `git show HEAD:<檔> | npx eslint --stdin --stdin-filename <檔>` 對照既有錯誤數判定.
 
 ## 標準圖重產
@@ -76,8 +76,8 @@
 
 ## 診斷摘要改用 wsemi 共用函數之作法與陷阱(2026-11-24, twa2, 排程第 603 項 w-web-api 部分)
 
-- **關聯**: R-CONSOLE-01、R-CONSOLE-NOVAL-01、R-E2E-DISTGUARD-01; ADR-063; `unit-consoleSites` SITE-006～008、`unit-consoleNoValuesFront` CNVF-003／005、`unit-maskLog` DIAG-001～007、`unit-distGuard`.
-- **判斷**: console 之形狀與錯誤類別摘要只用 wsemi `getDiagShape`／`getDiagBriefErr`, 本套件不得再寫等價實作(D1)。連線設定類之建構參數用 `getDiagShape(v, { keys: false })`(連鍵名亦不印); fetch 例外之代碼在 `cause.code`, 呼叫 `getDiagBriefErr(err, { nested: ['cause'] })`。`pickErrName`／`pickErrCode` 為 K 契約之結構化欄位用途(srLog、`wrapInjected`、`provideTabs`), 不在 console 摘要之範圍, 改動須與 w-web-sso 同步。
+- **關聯**: R-CONSOLE-01、R-CONSOLE-NOVAL-01、R-E2E-DISTGUARD-01; ADR-063; `unit-consoleSites` SITE-006～008、`unit-consoleNoValuesFront` CNVF-003／005、`unit-diagContract` DIAG-001～007、`unit-distGuard`.
+- **判斷**: console 之形狀與錯誤類別摘要只用 wsemi `getDiagShape`／`getDiagBriefErr`, 本套件不得再寫等價實作(D1)。連線設定類之建構參數用 `getDiagShape(v, { keys: false })`(連鍵名亦不印); fetch 例外之代碼在 `cause.code`, 呼叫 `getDiagBriefErr(err, { nested: ['cause'] })`。`pickErrName`／`pickErrCode` 只剩 `provideTabs` 檔內私有函數(回傳給呼叫端之訊息形狀, 非 log); srLog 之錯誤欄位自 2026-12-18 ADR-064 起一律 `getDiagBriefErr` 摘要(見 rulebook_backend R-LOG-01)。
 - **處理**: ①批次改檔以 Write 寫腳本, 逐項斷言替換次數, 保留各檔換行格式(本庫工作樹換行不一: 多為 LF, 少數 CRLF〔`git ls-files --eol` 可查; Edit 工具實測保留原換行〕; **判斷換行不可用 Git Bash 之 `grep -c $'\r'`**——它把 CR 吃掉成空樣式, 對每一行都命中, LF 檔也回「行數」, 實測 2026-11-24; 以 node 讀位元組數 `\r\n` 與單獨 `\n` 之個數為準), 改後確認各檔無混用; 改後以 `git diff -U0` 核對只有預期之行改變; ②改 console 站點後依序: `unit-consoleSites`(站點、舊名、呼叫數)→`unit-consoleNoValuesFront`→`api-logLeak`→`e2e-consoleNoValues`; ③e2e 之 `console` 收集對物件引數須以 `jsonValue()` 判定, `msg.text()` 之預覽字串依 Playwright 版本而異.
 
 ## 統計資訊頁之資料來源
@@ -88,12 +88,12 @@
 
 ## 外部同步 `syncAndReplaceTabs`
 
-- **現行語意(2026-10-23 起, 原則 11, ADR-043; 取代下列「以 rows 取代該 group 全部列(delAll→insert)」之舊語意與「推送端投影…同步列這些欄位為空」之舊說明)**: payload `{ group, rows }`, `rows` 為該 group 之完整清單, 每列帶外部自訂之來源鍵 `srcKey`(group 內唯一且穩定); 於 `apis` 表鎖內依 `srcKey` 差異同步(新增配新 id / 刪除 / 修改保留 id / 不變不寫), 回 `{ nAdd, nUpdate, nDel, nSame }`; 本系統擁有欄位(tokens、authType、authConfigJson、testBaseUrl、default*Json、contentType)一律不寫; 整批驗證全有或全無; 失敗以快照補償(不再非原子). **不提供呼叫端相容(2026-10-23 api-run04, 使用者裁示, ADR-046; 取代 run01 之「相容」)**: `srcKey` 即刻必填, 缺(含只送 `id`)整批拒收 `errRowInvalid`、列帶 `id` 整批拒收 `idNotAllowed`、零寫入; 無 delAll; `provideTabs` 白名單不含 `id`、缺 `srcKey` 於呼叫端即 reject. 保留者僅一次性資料遷移: 既有無 `srcKey` 之外部列, 批次 `srcKey` 等於其 `id` 時視為同一列並於鎖內補 `srcKey`(id 不變、本地欄位保留), 其後只認 `srcKey`, 對不上者刪舊增新. 外審後驗證補強(ADR-043 決策 8): 外部欄位型別(物件/陣列/NaN 拒收, 數字/布林轉字串)、必填以清理後之值檢核、來源鍵字元規則(孤立代理字元/白名單標籤; 「控制字元起首」隨以 id 代替之相容於 run04 移除)、補償分階段+回讀驗證、log 遮蔽 `id[...]`. 實作在 `server/syncApis.mjs`, 規則 R-IMPORT-01. 新增寫入入口或改欄位歸屬前先改 `src/schema/contracts/apis.mjs`(`fieldsExternal`/`fieldsLocal`).
+- **現行語意(2026-10-23 起, 原則 11, ADR-043; 取代下列「以 rows 取代該 group 全部列(delAll→insert)」之舊語意與「推送端投影…同步列這些欄位為空」之舊說明)**: payload `{ group, rows }`, `rows` 為該 group 之完整清單, 每列帶外部自訂之來源鍵 `srcKey`(group 內唯一且穩定); 於 `apis` 表鎖內依 `srcKey` 差異同步(新增配新 id / 刪除 / 修改保留 id / 不變不寫), 回 `{ nAdd, nUpdate, nDel, nSame }`; 本系統擁有欄位(tokens、authType、authConfigJson、testBaseUrl、default*Json、contentType)一律不寫; 整批驗證全有或全無; 失敗以快照補償(不再非原子). **不提供呼叫端相容(2026-10-23 api-run04, 使用者裁示, ADR-046; 取代 run01 之「相容」)**: `srcKey` 即刻必填, 缺(含只送 `id`)整批拒收 `errRowInvalid`、列帶 `id` 整批拒收 `idNotAllowed`、零寫入; 無 delAll; `provideTabs` 白名單不含 `id`、缺 `srcKey` 於呼叫端即 reject. 保留者僅一次性資料遷移: 既有無 `srcKey` 之外部列, 批次 `srcKey` 等於其 `id` 時視為同一列並於鎖內補 `srcKey`(id 不變、本地欄位保留), 其後只認 `srcKey`, 對不上者刪舊增新. 外審後驗證補強(ADR-043 決策 8): 外部欄位型別(物件/陣列/NaN 拒收, 數字/布林轉字串)、必填以清理後之值檢核、來源鍵字元規則(孤立代理字元/白名單標籤; 「控制字元起首」隨以 id 代替之相容於 run04 移除)、補償分階段+回讀驗證、log 只寫錯誤摘要與 group 形狀(2026-12-18 ADR-064 起取代原 `id[...]` 遮蔽). 實作在 `server/syncApis.mjs`, 規則 R-IMPORT-01. 新增寫入入口或改欄位歸屬前先改 `src/schema/contracts/apis.mjs`(`fieldsExternal`/`fieldsLocal`).
 
 - **關聯**: 端點 `POST /syncAndReplaceTabs?token=<appToken>&keyTable=apis`, payload `{ group, rows }`; 外部推送端 `server/provideTabs.mjs`; err-key `errRowInvalid` / `errRowsInvalid`; 契約見 rulebook「外部同步契約」與 ADR-031.
 - **判斷**: `keyTable` 白名單只有 `apis`; 語意為「以 rows 取代該 group 全部列」(delAll group → insert); 逐列檢核(含主鍵, 見下)在 delAll **之前**——任一列無效整批拒且既有資料不動. delAll→insert 非原子(ADR-016): insert 之非確定性失敗(I/O 等)可能部分寫入, 回 `saveWriteFail` 後外部重送即可補回.
 - **處理**: 推送端只投影 API 描述資料欄位(id、order、name、description、url、method、version、group、levels、keywords、state、creator、dataSource、md*、*Example); 認證與測試設定欄位(tokens、authType、authConfigJson、testBaseUrl、default*Json、contentType)不同步, 由本站編輯表單管理, 時間欄位由 ORM 補. 每列須為物件且 name、url 非空, 否則回 `errRowInvalid`; 陣列層非空陣列不成立回 `errRowsInvalid`. 回呼叫端只給 err-key(`{ state: 'success'|'error', msg }`), 列索引與欄位名入 srLog; 外部端要顯示文字自行以 lang 查 `procLang`.
-- **主鍵(2026-10-14 起, R-SYNC-1, ADR-038)**: 有給 id 之列另須——不含 HTML 標記、UTF-8 ≤ 1978 位元組(LMDB 主鍵上限)、同批不重複、不屬他群組; 違反即整批 `errRowInvalid`(srLog 之 `reason` 為 `xss` / `bytes` / `dup` / `group`), 一律在 delAll 之前. 不帶 id(`undefined`／`null`／`''`)之列照舊由 w-serv-orm 補; NaN／±Infinity 於本檢核視為未給(不檢查)——〔2026-11-23 第 570 項更正: 原稱「由 w-serv-orm 補」不成立, 上游 1.1.52 對之整批 reject 而非補主鍵; 本套件之呼叫端〔`syncApis` 傳入已驗證之非空字串 srcKey〕不可達, 判定不改, 見 ADR-040 Update、`unit-syncRows` SR-570a／b／c〕. 數字 id(有限數字)自 w-serv-orm 1.1.11 起存為其字串形式(123 → '123'), 回應之 id 亦為字串; 123 與 '123' 為同一主鍵(重複與跨群組皆以 `String(id)` 判定; `pickRowIds` 一律回傳字串, 因跨群組查詢直呼 woItems 不經 procOrm 之轉型——勿改回保留數字, ADR-040). 檢核通過後 ORM 之失敗回 `saveWriteFail`(delAll / insert)或 `getDataError`(查他群組之 select), 原文入 srLog(R-ERR-1).
+- **主鍵(2026-10-14 起, R-SYNC-1, ADR-038)**: 有給 id 之列另須——不含 HTML 標記、UTF-8 ≤ 1978 位元組(LMDB 主鍵上限)、同批不重複、不屬他群組; 違反即整批 `errRowInvalid`(srLog 之 `reason` 為 `xss` / `bytes` / `dup` / `group`), 一律在 delAll 之前. 不帶 id(`undefined`／`null`／`''`)之列照舊由 w-serv-orm 補; NaN／±Infinity 於本檢核視為未給(不檢查)——〔2026-11-23 第 570 項更正: 原稱「由 w-serv-orm 補」不成立, 上游 1.1.52 對之整批 reject 而非補主鍵; 本套件之呼叫端〔`syncApis` 傳入已驗證之非空字串 srcKey〕不可達, 判定不改, 見 ADR-040 Update、`unit-syncRows` SR-570a／b／c〕. 數字 id(有限數字)自 w-serv-orm 1.1.11 起存為其字串形式(123 → '123'), 回應之 id 亦為字串; 123 與 '123' 為同一主鍵(重複與跨群組皆以 `String(id)` 判定; `pickRowIds` 一律回傳字串, 因跨群組查詢直呼 woItems 不經 procOrm 之轉型——勿改回保留數字, ADR-040). 檢核通過後 ORM 之失敗回 `saveWriteFail`(delAll / insert)或 `getDataError`(查他群組之 select), 錯誤摘要入 srLog(R-ERR-1、R-LOG-01).
 
 ## 資料通道之表操作(2026-10-14 起)
 
@@ -121,9 +121,9 @@
 
 ## 多人同時編輯(原則 10)之處理(2026-10-22 起)
 
-- **現行(2026-10-23 起, ADR-043; 取代下列「三者目前不共用任何鎖」「第二波依 §7 實作」)**: 第二波已實作. 寫入入口 4 個(saveApi 新增、saveApi 修改、deleteApi、匯入)共用 `apis` 表鎖(`WServOrm` 之 `withTabLocks`/`guardWrite`); 逐列基準(前端 `buildBaseline` 對 store 列自算, 後端鎖內比對); 修改/刪除 `mustExist`; 契約 `src/schema/contracts/apis.mjs`(欄位增減由 `unit-contract` 守門). 規則與驗收對照見 `rulebook_concurrency.md` §9. 跑整合測試用 `test/tools/apiHarness.mjs`(隔離子行程, 埠 8551/8552, 須在測試鎖下: `node C:/opensrcOper/tools/quiet-run.mjs --lock -- <指令>`), 不碰 `./db` 與 11005.
+- **現行(2026-10-23 起, ADR-043; 取代下列「三者目前不共用任何鎖」「第二波依 §7 實作」)**: 第二波已實作. 寫入入口 4 個(saveApi 新增、saveApi 修改、deleteApi、匯入)共用 `apis` 表鎖(`WServOrm` 之 `withTabLocks`/`guardWrite`); 逐列基準(前端 `buildBaseline` 對 store 列自算, 後端鎖內比對); 修改/刪除 `mustExist`; 契約 `src/schema/contracts/apis.mjs`(欄位增減由 `unit-contract` 守門). 規則與驗收對照見 `rulebook_concurrency.md` §9. 跑整合測試用 `test/tools/apiHarness.mjs`(隔離子行程, 埠 8551/8552, 須在測試鎖下: `node <主控工具夾>/quiet-run.mjs --lock -- <指令>`), 不碰 `./db` 與 11005.
 
-- **關聯**: 規格 `C:\opensrcOper\dspec\多人同時編輯之寫入契約.md`; 本套件帳本 `sgud/rule/rulebook_concurrency.md`(欄位三分類、寫入者全集、契約草案、同步識別、缺陷實證、第二波規劃); 狀態 `sgud/state/state.md`.
+- **關聯**: 規格 `dspec〈多人同時編輯之寫入契約〉`; 本套件帳本 `sgud/rule/rulebook_concurrency.md`(欄位三分類、寫入者全集、契約草案、同步識別、缺陷實證、第二波規劃); 狀態 `sgud/state/state.md`.
 - **判斷**: 本套件寫入入口只有 `saveApi`、`deleteApi`、`syncAndReplaceTabs` 三個(資料通道只開 select); 三者目前不共用任何鎖(帳本 §2). 新增任何寫入入口前先查帳本 §2 與 §4, 並同步更新三分類與契約; 欄位增減須同改契約(完整性測試守門, 第二波建立).
 - **處理**: 第二波依帳本 §7 實作, 相依 w-serv-orm 共用核心(第 110 項)發布; 探測並行/鎖/草稿問題一律用 `experience.md`「多人同時編輯盤點」記載之隔離環境(獨立 lmdb、埠 8552、`SlowOrm` 注入延遲), 不碰 `./db` 與 11005; 離線工具(`g_initialTestData.mjs` 等)只在服務停止時執行(不經服務表鎖).
 

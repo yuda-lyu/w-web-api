@@ -5,7 +5,13 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import ltdtpick from 'wsemi/src/ltdtpick.mjs'
-import { pickErrName, pickErrCode } from './maskLog.mjs'
+
+
+//pickErrName／pickErrCode：fetch 例外之 reject 訊息只帶名稱與代碼（形狀同 w-web-sso：名稱 /^[A-Za-z]{1,40}$/、代碼 /^[A-Z][A-Z0-9_]{1,40}$/，不合形狀回 ''），
+//絕不帶 message（可能含完整網址，網址內有 token；ADR-033）。代碼先取 cause.code（undici 放系統錯誤碼處），無則取 err.code。此為回傳給呼叫端之訊息形狀，不是 log
+let pick = (v, re) => (isestr(v) && re.test(v)) ? v : ''
+let pickErrName = (err) => pick(get(err, 'name'), /^[A-Za-z]{1,40}$/)
+let pickErrCode = (err) => pick(get(err, 'cause.code'), /^[A-Z][A-Z0-9_]{1,40}$/) || pick(get(err, 'code'), /^[A-Z][A-Z0-9_]{1,40}$/)
 
 
 //kpKs

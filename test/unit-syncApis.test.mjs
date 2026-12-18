@@ -553,14 +553,17 @@ describe('unit-syncApis (外部匯入 srcKey 差異同步之邏輯)', function()
         assert.strictEqual(env2.logs.filter((l) => l[1].event === 'syncAndReplaceTabs-restoreFail').length, 0, '補償成功不誤報')
     })
 
-    it('U17 log 不洩來源鍵：ORM 失敗原文含 id[...]（遷移前既有列之 id 可能即外部來源鍵）→ srLog 之 orm 欄遮蔽為 id[*]（sol#14）', async function() {
+    it('U17 log 不洩來源鍵：ORM 失敗原文含 id[...]（遷移前既有列之 id 可能即外部來源鍵）→ srLog 之 orm 欄只記摘要、原文不寫（sol#14、D6）', async function() {
         let env = mkEnv([dbRow('SECRET-SOURCE', 'a')], { failOn: { procDel: 1 }, failMsg: 'failed to delete data: id[SECRET-SOURCE]' })
         let e = await reject(createSyncApis(env.deps)('app', { group: G, rows: [batchRow('n')] }))
         assert.strictEqual(e, 'saveWriteFail')
         let txt = JSON.stringify(env.logs)
-        assert.ok(txt.includes('syncAndReplaceTabs-orm'), '仍記錄失敗事件')
-        assert.ok(txt.includes('id[*]'))
+        let ev = env.logs.filter((l) => l[1].event === 'syncAndReplaceTabs-orm')
+        assert.strictEqual(ev.length, 1, '仍記錄失敗事件')
+        assert.strictEqual(ev[0][1].orm, '(string)')
+        assert.strictEqual(ev[0][1].group, '(string)', '群組名稱只記形狀')
         assert.ok(!txt.includes('SECRET-SOURCE'), 'log 不含來源鍵原文')
+        assert.ok(env.logs.every((l) => l[1].group !== G), 'log 不含群組名稱')
     })
 
     it('U18 讀取失敗（鎖內 select reject）→ getDataError、零寫入（R-ERR-1：讀取類回 getDataError）', async function() {

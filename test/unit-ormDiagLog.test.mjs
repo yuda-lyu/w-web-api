@@ -1,4 +1,4 @@
-//unit-ormDiagLog：w-serv-orm 診斷輸出（opt.funLog）轉入本套件 srLog 之接線測試（R-ORMDIAG-01，ADR-054／ADR-055；wsemi R-DIAG-01；跨套件規格 C:\opensrcOper\dspec\診斷輸出與遮罩.md）。
+//unit-ormDiagLog：w-serv-orm 診斷輸出（opt.funLog）轉入本套件 srLog 之接線測試（R-ORMDIAG-01，ADR-054／ADR-055；wsemi R-DIAG-01；跨套件規格 dspec〈診斷輸出與遮罩〉）。
 //遮罩、序列化與拷貝一律由 wsemi 之 genDiagFunLog 處理（D1：本套件不另寫等價實作），故本檔不測形態，只測「接線」：
 //1) WWebApi.mjs 之呼叫點確為 genDiagFunLog((o) => srLog.warn(o), { safeKeys: SAFE_KEYS })（取出該表達式原文，以假 srLog 實際執行），SAFE_KEYS 取自 w-serv-orm 公開之 safeKeys.mjs（第二道防線：白名單外之鍵不入日誌）；
 //2) wsemi 共用語料 _diagCases 中適用於伺服端轉接器之子集（A01～A06、A09、A10）經該呼叫點重跑（形態類案不在本檔重寫；語料之鍵名非 SAFE_KEYS，故以「SAFE_KEYS ＋ 語料鍵名」為白名單執行呼叫點原文，白名單過濾本身由 ORMDIAG-006／007 以真 SAFE_KEYS 驗證）；
@@ -179,7 +179,7 @@ describe('unit-ormDiagLog (w-serv-orm funLog → srLog: 接線測試，遮罩與
     //共用語料子集（wsemi _diagCases；規則見 wsemi R-DIAG-01 規則 12）: 伺服端轉接器適用 A 組之轉接器行為案，經本套件呼叫點（WWebApi.mjs 內該行原文）重跑。
     //排除: A07（須自訂 event 名稱，本套件用預設 'orm-diag'; getDetail 不被呼叫之性質由 wsemi 測試與 api-ormDiag 之真 w-serv-orm 鏈涵蓋）、A08（write 非函數: 本套件之 write 為固定箭頭函數）、
     //A11～A13（自帶 opt 以驗 safeKeys 之語意——給了/未給/無法使用/__proto__ 鍵; 本套件呼叫點之 opt 固定為 { safeKeys: SAFE_KEYS }，無從轉送語料之 opt；safeKeys 之語意歸 wsemi，本套件之白名單行為由 ORMDIAG-006／007 與 api-ormDiagSafeKeys 驗證）；
-    //T/K/V/B/E/P/S/C/U/R/O 各組（文字遮罩、拷貝、秘密導出、摘要、對外錯誤值、出口）皆為 getDiag／maskDiag* 之案，本套件不呼叫（ORMDIAG-021 盤點鎖定）。
+    //T/K/V/B/E/P/S/C/U/R/O 各組（文字遮罩、拷貝、秘密導出、摘要、對外錯誤值、出口）皆為 getDiag／maskDiag* 之案: getDiag 本套件不呼叫; maskDiag* 自 D6(ADR-064)起用於 srLog 與 console, 其語意由 wsemi 自測, 本套件只驗接線（ORMDIAG-021 盤點鎖定、unit-srLogWrite 落檔驗證）。
     //白名單: 語料 A 組之 safe 鍵名（a、b、s、self、entry、shown、k0～k2999、截斷標記）不在 SAFE_KEYS 內，經真白名單會被丟棄而使形態類案無從觀察，故呼叫點原文以「SAFE_KEYS ＋ 語料鍵名」執行；呼叫點之其餘部分（write、close、label 正規化）仍為原文。
     describe('共用語料子集（A 組轉接器案，經本套件呼叫點）', function() {
         let IDS = ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A09', 'A10']
@@ -251,32 +251,54 @@ describe('unit-ormDiagLog (w-serv-orm funLog → srLog: 接線測試，遮罩與
         })
 
         //2026-11-24(排程第 603 項): console 之形狀與錯誤類別摘要依規格 D1 一律經 wsemi getDiagShape／getDiagBriefErr(單一實作, 不自寫; 取代本地 describeShape／describeErr／shapeOf／errBrief／typeOf／payloadShape),
-        //  此二函數為「console 摘要」用途之核可呼叫(各檔須自 wsemi/src 匯入、呼叫數已盤點: 前端 unit-consoleNoValuesFront CNVF-003、伺服端 unit-consoleSites SITE-007; 輸出契約由 CNVF-004、unit-maskLog DIAG-* 釘住);
-        //  「funLog／診斷物件」用途仍只准 genDiagFunLog——getDiag(、getDiagSecrets、maskDiag* 之呼叫新增即轉紅, 須補接線案並擴充語料子集
-        it('ORMDIAG-021 本套件之診斷物件用途只用 genDiagFunLog：server／src／toolg／srv.mjs／g_*.mjs 無 getDiag(、getDiagSecrets、maskDiag* 呼叫（新增即轉紅，須補接線案並擴充語料子集）; getDiagShape／getDiagBriefErr 為 console 摘要之核可呼叫，須自 wsemi/src 匯入', function() {
+        //  此二函數為「console 摘要」用途之核可呼叫(各檔須自 wsemi/src 匯入、呼叫數已盤點: 前端 unit-consoleNoValuesFront CNVF-003、伺服端 unit-consoleSites SITE-007; 輸出契約由 CNVF-004、unit-diagContract DIAG-* 釘住);
+        //  「funLog／診斷物件」用途仍只准 genDiagFunLog——getDiag(、getDiagSecrets 之呼叫新增即轉紅, 須補接線案並擴充語料子集
+        //2026-12-18(dspec D6, ADR-064): 寫入 srLog 與 console 之遮罩一律用 wsemi maskDiagToken／maskDiagText／maskDiagHttpUrl(取代本套件自寫之 maskTok／maskUrl), 只准自 wsemi/src 匯入、只出現在盤點之三檔
+        it('ORMDIAG-021 本套件之診斷物件用途只用 genDiagFunLog：server／src／toolg／srv.mjs／g_*.mjs 無 getDiag(、getDiagSecrets 呼叫（新增即轉紅，須補接線案並擴充語料子集）; maskDiag* 只在盤點之檔且自 wsemi/src 匯入; getDiagShape／getDiagBriefErr 須自 wsemi/src 匯入', function() {
             let files = [...walk(path.join(fdRoot, 'server')), ...walk(path.join(fdRoot, 'src')), ...walk(path.join(fdRoot, 'toolg')), path.join(fdRoot, 'srv.mjs')]
             for (let f of fs.readdirSync(fdRoot)) {
                 if (/^g_.*\.mjs$/.test(f)) {
                     files.push(path.join(fdRoot, f))
                 }
             }
+            //maskFiles: 使用 maskDiag* 之檔(新增檔或新名須先判定引數、補接線案, 再更新本表)
+            let maskFiles = {
+                'server/WWebApi.mjs': ['maskDiagToken'],
+                'server/procProxy.mjs': ['maskDiagHttpUrl', 'maskDiagToken'],
+                'server/srLog.mjs': ['maskDiagText'],
+            }
             let hits = []
+            let used = {}
             for (let f of files) {
+                let rel = path.relative(fdRoot, f).replace(/\\/g, '/')
                 for (let l of readSrc(f).split(/\r?\n/)) {
-                    if (!/^\s*(\/\/|\*)/.test(l) && /\b(getDiag|getDiagSecrets|maskDiag[A-Za-z]*)\b/.test(l)) {
-                        hits.push(`${path.relative(fdRoot, f).replace(/\\/g, '/')}: ${l.trim()}`)
+                    let isComment = /^\s*(\/\/|\*)/.test(l)
+                    if (!isComment && /\b(getDiag|getDiagSecrets)\b/.test(l)) {
+                        hits.push(`${rel}: ${l.trim()}`)
                     }
-                    //getDiagShape／getDiagBriefErr 之匯入只准自 wsemi/src（不得另匯他處或自寫同名）
-                    let mi = /^import\s+(getDiagShape|getDiagBriefErr)\s+from\s+'([^']+)'/.exec(l)
+                    if (!isComment) {
+                        for (let m of l.matchAll(/\b(maskDiag[A-Za-z]*)\b/g)) {
+                            used[rel] = used[rel] || new Set()
+                            used[rel].add(m[1])
+                        }
+                    }
+                    //wsemi 診斷函數之匯入只准自 wsemi/src（不得另匯他處或自寫同名）
+                    let mi = /^import\s+(getDiagShape|getDiagBriefErr|maskDiag[A-Za-z]*)\s+from\s+'([^']+)'/.exec(l)
                     if (mi !== null && mi[2] !== `wsemi/src/${mi[1]}.mjs`) {
-                        hits.push(`${path.relative(fdRoot, f).replace(/\\/g, '/')}: ${l.trim()}`)
+                        hits.push(`${rel}: ${l.trim()}`)
                     }
-                    if (/^\s*(?:function|let|const|var)\s+(getDiagShape|getDiagBriefErr)\b/.test(l)) {
-                        hits.push(`${path.relative(fdRoot, f).replace(/\\/g, '/')}: ${l.trim()}`)
+                    if (/^\s*(?:function|let|const|var)\s+(getDiagShape|getDiagBriefErr|maskDiag[A-Za-z]*)\b/.test(l)) {
+                        hits.push(`${rel}: ${l.trim()}`)
                     }
                 }
             }
-            assert.deepStrictEqual(hits, [], '不得有 getDiag(／getDiagSecrets／maskDiag* 之使用, getDiagShape／getDiagBriefErr 須自 wsemi/src 匯入且不得另有本地定義')
+            assert.deepStrictEqual(hits, [], '不得有 getDiag(／getDiagSecrets 之使用; getDiagShape／getDiagBriefErr／maskDiag* 須自 wsemi/src 匯入且不得另有本地定義')
+            assert.deepStrictEqual(Object.fromEntries(Object.entries(used).map(([k, s]) => [k, [...s].sort()])), maskFiles, 'maskDiag* 之使用檔與名稱須與盤點相符')
+            for (let [rel, names] of Object.entries(maskFiles)) {
+                for (let n of names) {
+                    assert.ok(new RegExp(`^import ${n} from 'wsemi/src/${n}\\.mjs'\\r?$`, 'm').test(readSrc(path.join(fdRoot, rel))), `${rel} 須自 wsemi/src/${n}.mjs 匯入 ${n}`)
+                }
+            }
         })
 
         it('ORMDIAG-022 建立 WServOrm 之站點全集 ＝ server/WWebApi.mjs（接 funLog）＋ g_mOrm.mjs（離線工具, 刻意不接: 無 srLog, console 即操作者終端機, 預設已不含個資）', function() {

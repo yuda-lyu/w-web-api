@@ -441,8 +441,8 @@ describe('unit-procApis (錯誤路徑 + 正常路徑)', function() {
     })
 
     //R-ERR-1（ADR-038）：procOrm 之失敗字串（w-serv-orm 1.1.8 起為英文，如 getMapOrm.mjs 之 'failed to save data'、'failed to delete data'）不外露：
-    //存／刪回語系鍵 saveWriteFail、原文入 srLog；占位照常釋放（原期望為原樣轉出，且替身仍為 1.1.8 前之中文字串）
-    it('雙擊防護: procOrm 失敗時回 saveWriteFail（原文入 srLog）並釋放占位（同一使用者可再送出；存／刪皆同）', async function() {
+    //存／刪回語系鍵 saveWriteFail、srLog 只記錯誤摘要（D6, ADR-064；原記原文）；占位照常釋放（原期望為原樣轉出，且替身仍為 1.1.8 前之中文字串）
+    it('雙擊防護: procOrm 失敗時回 saveWriteFail（srLog 只記摘要）並釋放占位（同一使用者可再送出；存／刪皆同）', async function() {
         let n = 0
         let procOrm = async (userId, table, method) => {
             n += 1
@@ -461,12 +461,12 @@ describe('unit-procApis (錯誤路徑 + 正常路徑)', function() {
         await expectReject(() => api.deleteApi('u1', 'id-dc-3'), 'saveWriteFail')
         assert.strictEqual(await api.deleteApi('u1', 'id-dc-3'), 'ok', '刪除失敗結束後占位已釋放')
         assert.deepStrictEqual(logs, [
-            { event: 'kpfun-saveApi-orm', err: 'saveWriteFail', orm: 'failed to save data' },
-            { event: 'kpfun-deleteApi-orm', err: 'saveWriteFail', orm: 'failed to delete data' },
-        ], 'procOrm 原文只入 srLog')
+            { event: 'kpfun-saveApi-orm', err: 'saveWriteFail', orm: '(string)' },
+            { event: 'kpfun-deleteApi-orm', err: 'saveWriteFail', orm: '(string)' },
+        ], 'procOrm 失敗原文不入 srLog, 只記摘要')
     })
 
-    it('R-ERR-1: getApisList 之 procOrm 失敗 → 回 getDataError（原文入 srLog）；Error 型拒絕只記名稱不記訊息', async function() {
+    it('R-ERR-1: getApisList 之 procOrm 失敗 → 回 getDataError（srLog 只記摘要）；Error 型拒絕只記類別不記訊息', async function() {
         let logs = []
         let srLog = { error: (o) => logs.push(o) }
         let { getApisList } = procApis({ procOrm: async () => Promise.reject('failed to select data'), ds, srLog })
@@ -475,10 +475,11 @@ describe('unit-procApis (錯誤路徑 + 正常路徑)', function() {
         let { api } = mk({ deps: { procOrm: async () => Promise.reject(err), srLog } })
         await expectReject(() => api.saveApi('u1', { name: 'x', url: 'http://a', method: 'GET' }), 'saveWriteFail')
         assert.deepStrictEqual(logs, [
-            { event: 'kpfun-getApisList-orm', err: 'getDataError', orm: 'failed to select data' },
-            { event: 'kpfun-saveApi-orm', err: 'saveWriteFail', orm: '(object) TypeError' },
+            { event: 'kpfun-getApisList-orm', err: 'getDataError', orm: '(string)' },
+            { event: 'kpfun-saveApi-orm', err: 'saveWriteFail', orm: '(TypeError)' },
         ])
         assert.ok(!JSON.stringify(logs).includes('secret-in-message'), 'Error 之 message 不得入 log')
+        assert.ok(!JSON.stringify(logs).includes('failed to select data'), '失敗字串原文不得入 log')
     })
 
     it('fail-closed: 未注入 lockSave／withTabLocks／guardWrite 任一 → saveApi／deleteApi reject 且不呼叫 procOrm（不以無占位、無表鎖模式執行）', async function() {

@@ -1,6 +1,7 @@
 import isPlainObject from 'lodash-es/isPlainObject.js'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
 import { pickWriteRow, getRejectKey } from 'w-serv-orm/src/baseline.mjs'
 import { ormFail } from './ormErrKey.mjs'
 import pickPublicRows from './pickPublicApis.mjs'
@@ -29,7 +30,7 @@ function procApis(deps = {}) {
     //withTabLocks, guardWrite: w-serv-orm 1.1.17 的每表一鍵表鎖(多人同時編輯規格第7節), 取自 WServOrm 回傳物件, 與外部匯入(syncApis.mjs)共用同一實例之同一把鎖;
     //為 saveApi / deleteApi 之必要依賴, 未注入時該二者以 TypeError reject 而不執行寫入(fail-closed)
     //層次: lockSave(依使用者占位, 同人重送先被拒)在外, 表鎖在內: lockSave → withTabLocks／guardWrite → ORM; 不得在 guardWrite 之 write 內再取 apis 鎖(鎖不可重入)
-    //srLog: procOrm 失敗時記原文(R-ERR-1, ADR-038); 未注入時不記錄, 仍回語系鍵
+    //srLog: procOrm 失敗時記錯誤摘要(R-ERR-1, ADR-038; 不寫原文, R-LOG-01, ADR-064); 未注入時不記錄, 仍回語系鍵
     //contract: 寫入契約, 預設取 src/schema/contracts/apis.mjs(前後端同一份)
     //lockExternalRows: 後台是否不得動外部列(srcKey 非空者)與外部管理之 group(預設 true, 僅 false 關閉回到 run01 行為; WWebApi 由 opt.lockExternalRows 轉入; ADR-044, R-EXT-LOCK-01):
     //  外部列不可刪除、不可改 group／srcKey 與外部擁有欄位(fieldsExternal), 可改本系統擁有欄位與 tokens; 外部管理之 group 不可新增列、不可把列改入; 違規整次拒收、零寫入
@@ -38,7 +39,7 @@ function procApis(deps = {}) {
 
     //rejectWrite: 寫入階段(guardWrite／withTabLocks／procOrm)之失敗轉本套件語系鍵
     //  拒收鍵(多人同時編輯)→ 對應語系鍵; rowsInvalid(庫內讀出之主鍵缺漏或重複)屬伺服端資料錯誤, 非重新載入能解 → 記 srLog 並回 getDataError(規格第6節);
-    //  其餘(ORM 失敗、非預期例外)→ ormFail 改回 saveWriteFail 並記原文(R-ERR-1)
+    //  其餘(ORM 失敗、非預期例外)→ ormFail 改回 saveWriteFail 並記錯誤摘要(R-ERR-1)
     let rejectWrite = (event) => {
         let toFail = ormFail({ srLog, event: `${event}-orm`, key: 'saveWriteFail' })
         return (err) => {
@@ -50,7 +51,7 @@ function procApis(deps = {}) {
                 return Promise.reject(kpRejectKey[k])
             }
             if (k === 'rowsInvalid') {
-                if (srLog && typeof srLog.error === 'function') {
+                if (srLog && isfun(srLog.error)) {
                     srLog.error({ event: `${event}-rowsInvalid`, err: 'getDataError' })
                 }
                 return Promise.reject('getDataError')
@@ -107,7 +108,7 @@ function procApis(deps = {}) {
             })
         let row = Array.isArray(rows) ? rows.find((v) => v && v.id === id) : undefined
         if (row === undefined) {
-            if (Array.isArray(rows) && srLog && typeof srLog.error === 'function') { //讀取成功卻未命中(拒絕者已由 toFail 記錄)
+            if (Array.isArray(rows) && srLog && isfun(srLog.error)) { //讀取成功卻未命中(拒絕者已由 toFail 記錄)
                 srLog.error({ event: `${event}-readBack-miss`, err: 'getDataError' })
             }
             return rs
@@ -134,7 +135,7 @@ function procApis(deps = {}) {
 
     //logExternal: 外部列受保護之拒收入 srLog(只記事件、原因、欄位名與筆數, 不記值; 語系鍵另由 kpFunExt 邊界以 err 記錄)
     let logExternal = (event, key, extra = {}) => {
-        if (srLog && typeof srLog.error === 'function') {
+        if (srLog && isfun(srLog.error)) {
             srLog.error({ event: `${event}-external`, err: key, ...extra })
         }
     }
@@ -142,7 +143,7 @@ function procApis(deps = {}) {
 
     let getApisList = async (userId) => {
         //經 procOrm（與 save／del 同一入口）而非直呼 woItems：擴充之前後處理會一併套到讀取（w-serv-orm 1.1.9 起不檢查使用者、不依使用者過濾，ADR-038）
-        //失敗回語系鍵 getDataError，procOrm 之英文訊息入 srLog（R-ERR-1）
+        //失敗回語系鍵 getDataError，procOrm 之錯誤摘要入 srLog（R-ERR-1、R-LOG-01）
         return await procOrm(userId, 'apis', 'select', {})
             .catch(ormFail({ srLog, event: 'kpfun-getApisList-orm', key: 'getDataError' }))
     }
@@ -150,7 +151,7 @@ function procApis(deps = {}) {
 
     //getPublicApisList: 一般使用者以 token 取得之 API 清單(GET /api/getApisList; R-PUBLICAPIS-01)——只回啟用中(isActive 'y')之列, 且每列只含公開欄位白名單(fieldsPublic, pickPublicApis.mjs),
     //固定排除 tokens、authConfigJson 等第三方憑證、測試設定與伺服器專有欄位。後台資料通道之 getApisList(整列, 僅系統管理者)不變。
-    //查詢條件 isActive 先篩一次(減少讀出), pickPublicRows 再以嚴格比對保證(不依賴後端查詢語意); 失敗回語系鍵 getDataError, 原文入 srLog
+    //查詢條件 isActive 先篩一次(減少讀出), pickPublicRows 再以嚴格比對保證(不依賴後端查詢語意); 失敗回語系鍵 getDataError, 錯誤摘要入 srLog
     let getPublicApisList = async (userId) => {
         let rows = await procOrm(userId, 'apis', 'select', { isActive: 'y' })
             .catch(ormFail({ srLog, event: 'api-getApisList-orm', key: 'getDataError' }))

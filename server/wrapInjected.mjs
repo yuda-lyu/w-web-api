@@ -1,6 +1,7 @@
+import get from 'lodash-es/get.js'
 import isarr from 'wsemi/src/isarr.mjs'
+import isestr from 'wsemi/src/isestr.mjs'
 import isErr from 'wsemi/src/isErr.mjs'
-import { pickErrName } from './maskLog.mjs'
 
 
 //注入函數（建構子參數 getUserByToken／verifyClientUser／verifyAppUser，由部署方提供）之唯一呼叫出口（W 契約；
@@ -20,6 +21,10 @@ let ksUpstreamKey = [
 ]
 
 
+//reName：Error.name 之名稱形狀（同 w-web-sso helper 診斷之 errName），不符者不記（name 亦可被設為任意字串）
+let reName = /^[A-Za-z]{1,40}$/
+
+
 //describeUpstream：上游失敗值 → 可入 log 之描述。reject 值（或 Error.message）恰為白名單 key → { upstream: key }；
 //否則只記 { upstreamType, upstreamName }（型別與 Error.name，名稱形狀才記），絕不記原文
 let describeUpstream = (err) => {
@@ -37,7 +42,8 @@ let describeUpstream = (err) => {
     else if (isErr(err)) {
         upstreamType = 'error'
     }
-    let upstreamName = isErr(err) ? pickErrName(err) : ''
+    let name = isErr(err) ? get(err, 'name') : ''
+    let upstreamName = (isestr(name) && reName.test(name)) ? name : ''
     return { upstreamType, upstreamName }
 }
 

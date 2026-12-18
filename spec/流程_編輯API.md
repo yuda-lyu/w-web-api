@@ -283,6 +283,19 @@
     - 雙語：eng / cht 各一輪。
     - 清理：各 case 起跑前還原 base seed。
 
+- **E2E-023**（案例於 2026-10-23 隨 ADR-045 建立，2026-12-18 補記於本清單）
+  - title: 儲存成功後晚到的舊資料更新不退回剛存的內容
+  - description: 使用者在「編輯」分頁修改既有 API 並按「儲存」，看到「已儲存」即表示修改已寫入。即使畫面在此之後才收到一份儲存之前就產生、內容仍舊的資料更新（例如另一位管理者剛改了別的 API），左側樹狀清單仍顯示剛存的內容，不會退回舊值；再按「編輯」，欄位就是剛存的值，接著再改一次並儲存同樣成功，不會被要求重新載入。使用者無需任何額外操作。
+  - flow:
+    - 測試資料：base seed；受編輯者「取得API清單」（下稱甲），他人修改其說明者「取得寵物清單」（下稱乙）；推播攔截以 `installPushHold` 暫扣、可指定放行其中一筆。
+    - 操作：點「編輯／編輯」分頁（甲）→ 推播被攔下 → 他人以同一條資料通道改乙之說明（其整表快照中甲仍為舊內容）→ 使用者把 Name 欄改為「我先存-<lang>」→ 點「儲存／儲存」→ 成功 modal 點「OK／確認」→ 放行被攔下之第一筆舊快照（晚於儲存回應）→ 再點「編輯／編輯」分頁 → Name 欄改為「再存-<lang>」→ 點「儲存／儲存」→ 成功 modal 點「OK／確認」。
+    - 驗證：
+      1. 語意：放行當下 store 中甲之名稱仍為「我先存-<lang>」、不含舊名；畫面上（左樹之節點名稱即在其中）以整段文字比對，至少一處恰為「我先存-<lang>」、沒有任何一處恰為「取得API清單」（說明文字只是內含該字串者不算）；再開編輯 Name 欄值為「我先存-<lang>」；第二次儲存成功寫入 DB、無過期提示、送出恰 2 次，且第 2 次送出之基準等於以第 1 次儲存後庫內之列所算。
+      2. 視覺：無標準圖（畫面終態同 E2E-001-3，以語意斷言守）。
+    - 雙語：eng / cht 各一輪。
+    - 清理：各 case 起跑前還原 base seed。
+    - 備註：本條依測試碼（`test/e2e-concurrent.test.mjs` 之 `runE2E023`）撰寫，本次未另以真實裝置觀察。
+
 - **E2E-024**（2026-12-18 新增；觸控裝置別無途徑可見說明型提示，w-component-vue 2.5.108 起 WTooltip 之 `touchLongPress`）
   - title: 觸控長按外部列之鎖頭與停用的刪除鈕，顯示說明
   - description: 在觸控裝置（手機、平板）上，外部匯入的 API 沒有「滑鼠停留」可用，改以長按查看說明：長按左側樹狀清單該列的鎖頭、編輯頁欄位標籤旁的鎖頭，按住約 0.7 秒後顯示「由外部來源「ext-demo」匯入，於此為唯讀」；長按停用的「刪除」鈕同樣顯示「由外部來源匯入，不可在此刪除」。放開手指後說明再停留約 1.5 秒自動消失。只是輕點（短按）不顯示說明，也不會開啟刪除確認。便於確認在觸控裝置上也能得知哪些資料由外部來源管理、為何不能刪除。
@@ -326,7 +339,7 @@
                  lockSave('saveApi', userId)：同一使用者之儲存處理中再送出即 reject('saveInProgress')、不寫入（不排隊）  [server/procApis.mjs:saveApi][server/lockSave.mjs:createLockSave]
                  其內 guardWrite（apis 表鎖，與刪除、外部匯入同一把；2026-10-23 取代局部 kmx，ADR-043）：鎖內新鮮讀取該列（read 只讀該列）→ 有 opt.baseline 則 compareBaseline，不符 reject('saveStale')（零寫入）；格式或版本不識 reject('errBaselineFormat')，不降級為不帶基準；該列已不存在 reject('errApiRowNotFound')  [server/procApis.mjs:saveApi][node_modules/w-serv-orm/src/WServOrm.mjs:guardWrite]
                  只寫契約白名單欄位 pickWriteRow（伺服器專有欄位 timeCreate／isActive／userIdUpdate／srcKey 取庫內值，不採客戶端值）；authType／contentType 空值補預設（只在列帶該欄時）；客戶端之 opt 只讀 baseline，不轉給 procOrm  [server/procApis.mjs:saveApi][src/schema/contracts/apis.mjs]
-                 以 procOrm save + { mustExist: true } 寫入（只改不增: 已被刪之列不復活）；procOrm 補 userIdUpdate／timeUpdate；ORM 失敗 reject('saveWriteFail')，原文入 srLog（R-ERR-1，ADR-038）  [server/procApis.mjs:saveApi][server/ormErrKey.mjs:ormFail]
+                 以 procOrm save + { mustExist: true } 寫入（只改不增: 已被刪之列不復活）；procOrm 補 userIdUpdate／timeUpdate；ORM 失敗 reject('saveWriteFail')，錯誤摘要入 srLog（R-ERR-1、R-LOG-01，ADR-038、ADR-064）  [server/procApis.mjs:saveApi][server/ormErrKey.mjs:ormFail]
                  新增列（無 id）: 於 withTabLocks(['apis']) 內 funNew 配 id／時間／預設後以 save 寫入（不比對、不去重）  [server/procApis.mjs:saveApi]
 008a         存檔成功時 procOrm 寫入後，仍在同一把表鎖內以 woItems.apis.select 新鮮讀回該列（attachRow），附於 procOrm save 逐筆結果第 0 筆之 row 鍵回傳（id、ok 等原鍵不變）；讀回拒絕或未命中時回 procOrm 原結果（寫入已生效，不使存檔失敗，入 srLog），前端退回等推播（2026-10-23 api-run03，ADR-045，規格 §8）  [server/procApis.mjs:attachRow,saveApi]
 009          .then: 設成功旗標 okSave，並取回傳之 res[0].row 為 rowSaved（寫入後之伺服端列，非送出之 form）  [src/components/LayoutContentEdit.vue:submitSave]
@@ -371,7 +384,7 @@
                  檢查 id 非空，否則 reject('errApiIdInvalid')（err-key，前端依 lang 反查顯示）  [server/procApis.mjs:deleteApi]
                  lockSave('deleteApi', userId, …, { errKey: 'deleteInProgress' })：同一使用者之刪除處理中再送出即 reject('deleteInProgress')（不排隊）  [server/procApis.mjs:deleteApi]
                  其內 guardWrite（同一把 apis 表鎖）：有 opt.baseline 時鎖內比對（列已被他人改過 → 'saveStale'、零刪除）；procOrm del + { mustExist: true }，該列已不存在 → 'errApiRowNotFound'（先刪先贏，含不帶基準者；2026-10-23 修 E6，原回成功）；回傳形狀不變  [server/procApis.mjs:deleteApi]
-                 LMDB 刪除單筆；ORM 失敗 reject('saveWriteFail')，原文入 srLog（R-ERR-1）  [server/procApis.mjs:deleteApi]
+                 LMDB 刪除單筆；ORM 失敗 reject('saveWriteFail')，錯誤摘要入 srLog（R-ERR-1、R-LOG-01）  [server/procApis.mjs:deleteApi]
 008          .then 設 okDel；.catch 設 errSave  [src/components/LayoutContentEdit.vue:doDelete]
 009          okDel 為否則 return（短路）  [src/components/LayoutContentEdit.vue:doDelete]
 010          $emit('deleted', { id, baseline }) → onEditDeleted：commit ApplyDeletedRow 立即自 store 移除該列（applyDeletedRow：store 列仍等於基準才移除；已不在不動；已是別的內容不移除），清 apiSelect、回 docs，genTree 重建樹（被刪節點立即消失，改選第一筆，不等推播；2026-10-23 api-run03，ADR-045）  [src/components/LayoutContentEdit.vue:doDelete][src/components/LayoutContent.vue:onEditDeleted,genTree][src/store/applyRows.mjs:applyDeletedRow]
@@ -496,7 +509,7 @@
 - **已修復（附修復紀錄）**（2026-09-29，ADR-034）：存／刪之重送防護不完整。①前端重入只靠元件 `submitting` 旗標，刪除之檢查在確認後之 `doDelete` 第一行，確認框開啟期間焦點仍在刪除鈕上，鍵盤 Enter 會再開一次確認框並覆寫單例 `CheckYesNo` 之 Promise（第 1 次永不落定）；②後端 `saveApi` 以 kmx 序列化「非拒絕」，同一使用者並行新增 2 次時第 2 次於第 1 次完成後仍執行，而新列每次 `funNew` 產新 id → 插入第 2 列（修改前以備份模組重現）。修復：前端以 `runSubmit('saveApi' / 'deleteApi')` 判斷重入（刪除自開確認框起整段、存刪皆至結果訊息框關閉）並移除 `submitting`；單例訊息框 `show()` 先結束前一個等待者；後端 `lockSave` 依使用者占位（第 2 次回 `saveInProgress` / `deleteInProgress`，不寫入）。驗證：unit-procApis 雙擊防護 6 案（修改前為紅）、`api-doubleclick`（真後端直打）、e2e-edit 全部案例。
 - **設計事實（記錄備查）**（2026-09-29，ADR-034）：同一使用者**依序**重送同一包新增資料（API 直打，第 2 次於第 1 次完成後才到）仍插入第 2 列——新列 id 由後端產生、無可比對之識別；本系統不以名稱為唯一鍵（業主定案）。UI 無此路徑：新增儲存成功後即離開新增模式（`onEditSaved` 設 `newMode=false`、`mode='docs'`，`src/components/LayoutContent.vue:588-592`）。
 - **本 spec 原載「無 id 故走 insert」不成立（設計事實（記錄備查）；發現於 2026-10-14）**：新增流程 007 原載「funNew 產生新 id…；無 id 故走 insert」，實為 `saveApi` 對新列與既有列皆以 `procOrm(userId, 'apis', 'save', [o])` 寫入，新列因 `funNew` 產生新 id 而成為新增（`server/procApis.mjs:saveApi`）。使用者可觀察之後果：無（畫面與流程不變）。層級：產品程式碼（本專案）。處置：新增流程 007 改寫；規則摘要補「update／insert 指寫入結果」。
-- **資料庫寫入失敗時回 ORM 之英文原文（已修復（附修復紀錄）；發現於 2026-10-14，2026-10-14 修復）**：w-serv-orm 1.1.x 之 `procOrm` 失敗以英文字串拒絕（如 `failed to save data`、`failed to delete data`），`saveApi`／`deleteApi` 原樣回前端，`$transErr` 查無此鍵。使用者可觀察之後果：儲存或刪除遇資料庫寫入失敗時，紅字不是語系文字。層級：產品程式碼（本專案）。修復紀錄：①本專案 2026-10-14（ADR-038 第 4 項，主控複審裁決 F8）；②`server/ormErrKey.mjs:ormFail`，套用於 `server/procApis.mjs:saveApi`／`deleteApi`／`getApisList`——寫入失敗回 `saveWriteFail`、讀取失敗回 `getDataError`，原文入 srLog；③後端程式不經前端產物，`saveWriteFail` 之文字由 `server/procLang.mjs` 經 kpLang 下發；④UI 不可達（正常操作造不出資料庫寫入失敗），以 `test/unit-procApis.test.mjs` 之「雙擊防護: procOrm 失敗時回 saveWriteFail」與「getApisList 之 procOrm 失敗 → 回 getDataError」驗證（修正前之模組為紅）；⑤無案例與標準圖受影響；⑥無轉交。
+- **資料庫寫入失敗時回 ORM 之英文原文（已修復（附修復紀錄）；發現於 2026-10-14，2026-10-14 修復）**：w-serv-orm 1.1.x 之 `procOrm` 失敗以英文字串拒絕（如 `failed to save data`、`failed to delete data`），`saveApi`／`deleteApi` 原樣回前端，`$transErr` 查無此鍵。使用者可觀察之後果：儲存或刪除遇資料庫寫入失敗時，紅字不是語系文字。層級：產品程式碼（本專案）。修復紀錄：①本專案 2026-10-14（ADR-038 第 4 項，主控複審裁決 F8）；②`server/ormErrKey.mjs:ormFail`，套用於 `server/procApis.mjs:saveApi`／`deleteApi`／`getApisList`——寫入失敗回 `saveWriteFail`、讀取失敗回 `getDataError`，原文入 srLog（2026-12-18 ADR-064 起只記錯誤摘要）；③後端程式不經前端產物，`saveWriteFail` 之文字由 `server/procLang.mjs` 經 kpLang 下發；④UI 不可達（正常操作造不出資料庫寫入失敗），以 `test/unit-procApis.test.mjs` 之「雙擊防護: procOrm 失敗時回 saveWriteFail」與「getApisList 之 procOrm 失敗 → 回 getDataError」驗證（修正前之模組為紅）；⑤無案例與標準圖受影響；⑥無轉交。
 - **已修復（附修復紀錄）：多人同時編輯之缺陷（發現於 2026-10-22 inv01 探測，2026-10-23 修復，ADR-043）**：①E5 修改已被刪除之列使其復活（含從未存在之 id，E5b）；②E6 刪除不存在之列仍回成功；③E7 編輯中收到推播（無關列、同一列、列被刪）或於搜尋框輸入即重建表單，草稿靜默丟棄，原列被刪時編輯器換成列表第一筆（A6、P1～P4）；④A3 舊畫面存檔靜默回寫外部同步之新值；⑤A1／A2 外部同步不取鎖、存檔與刪除異鍵不互斥（刪除成功後被延遲中之存檔復活）；⑥A4 無最後修改者；⑦A7 `saveApi` 採客戶端 `timeCreate`（可偽造）。使用者可觀察之後果：他人刪除後的舊畫面存檔使列復活；編輯到一半的內容因他人更新或自己搜尋而消失；用舊畫面存檔蓋掉他人／外部的更新。層級：產品程式碼（本專案）。修復紀錄：①本專案 2026-10-23（排程第 112 項）；②後端 `server/procApis.mjs`（`guardWrite`、`withTabLocks`、`mustExist`、`pickWriteRow`）、契約 `src/schema/contracts/apis.mjs`、schema 補 `userIdUpdate`、前端 `LayoutContent.vue`（genTree）／`LayoutContentEdit.vue`（initFromItem、onItemChange、提示）；③後端程式不經前端產物，前端變更需重建 dist（已建置）；④證據：`test/api-concurrency.test.mjs`（E5～E6、A1～A4、A7、V1、V3、V5～V7、V9、V10、V13、V14）、`test/unit-procApis.test.mjs`、`test/unit-contract.test.mjs`、`test/e2e-concurrent.test.mjs`（E7、A6、V10、V11）；修前紅：同一批測試對 HEAD 之 `server/`、`src/` 全紅（見 `sgud/rule/rulebook_concurrency.md` §6）；⑤新增案例 E2E-006～E2E-010 與新標準圖 `test/pics/conc/`，既有案例與標準圖 0 張改變；⑥無轉交。
 - **已修復（附修復紀錄）：外部匯入之缺陷（發現於 2026-10-22，2026-10-23 修復，ADR-043，原則 11）**：①E8 同步相同內容重送，未帶 id 之列內部 id 全換；②C4b 同步把本站編輯表單管理之 8 欄（tokens／authType／authConfigJson／testBaseUrl／default*Json／contentType）清成空字串；③A5 同步重設 `timeCreate`；④ADR-016 `delAll`＋`insert` 非原子。使用者可觀察之後果：每次同步使後台編輯過的金鑰、認證與測試設定消失；內部 id 每次改變。層級：產品程式碼（本專案）。修復紀錄：①本專案 2026-10-23；②`server/syncApis.mjs`（`srcKey` 差異同步、欄位歸屬、補償）；③`provideTabs` 白名單加 `srcKey`；④證據：`test/api-import.test.mjs`（I1～I14）、`test/unit-syncApis.test.mjs`；⑤無 e2e 案例受影響；⑥無轉交。
 - **設計事實（記錄備查）：外部匯入之不提供相容、一次性遷移與同群組後台列（2026-10-23，ADR-043；①於同日 run04 更正〔ADR-046〕）**：①**不提供呼叫端相容（使用者 2026-10-23 裁示）**：`srcKey` 即刻必填，缺 `srcKey`（含只送 `id`）整批拒收 `errRowInvalid`、列帶 `id` 整批拒收 `idNotAllowed`、零寫入；〔原載「現行 major：列未給 `srcKey` 而給 `id` 者以 `id` 為來源鍵並記警告 `syncAndReplaceTabs-idAsSrcKey`；兩者皆無則該列每次新增並記警告 `syncAndReplaceTabs-noSrcKey`；下一 major 起 `srcKey` 必填（相容做法為主控建議，使用者尚未確認）」不成立：已移除，見 ADR-046〕；保留者僅一次性資料遷移：既有外部列無 `srcKey` 者，批次 `srcKey` 等於其 `id` 時視為同一列、於鎖內補上 `srcKey = id`（`id` 不變，不計入 `nUpdate`）。②`group` 為外部來源之統一管理鍵（schema 註解）：後台在外部 group 內自建之列（`srcKey` 空），其有效來源鍵為其 `id`，批次 `srcKey` 未等於其 `id` 者於下次該 group 匯入時被刪（與改造前 `delAll({ group })` 同）。③匯入回應為 `{ nAdd, nUpdate, nDel, nSame }`（原回 insert 結果 `[{ id }]`）。

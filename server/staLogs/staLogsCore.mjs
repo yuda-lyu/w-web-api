@@ -40,6 +40,11 @@ let TIME_NOW_MIN = 0
 let TIME_NOW_MAX = 4102444800000
 
 
+//logNameOf: 寫入 srLog 之檔名. 只認 w-syslog 輪替檔名(YYYY-MM-DD.log 或 YYYY-MM-DDTHH.log, 由本套件之 srLog 寫入); 其餘檔名(他人放入 log 資料夾者; listFiles 對非預期檔名一律保留掃描, 檔名可能含帳號或信箱)只給固定詞(D6: 資料值不寫, R-LOG-01)
+let reLogName = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:T(?:[01]\d|2[0-3]))?\.log$/
+let logNameOf = (name) => (typeof name === 'string' && reLogName.test(name)) ? name : '(other)'
+
+
 function normTimeInterval(timeInterval) {
     //非 'day' 一律視同 'hr' (原以 ==='day' 決定 fmt、==='hr' 決定 unit, 傳其他值時兩者不一致, 此處收斂為單一判斷)
     return timeInterval === 'day' ? 'day' : 'hr'
@@ -431,7 +436,7 @@ async function run(plan, opt = {}) {
                     cacheDir.delete(f.name)
                 }
                 if (srLog && isfun(srLog.warn)) {
-                    srLog.warn({ event: 'fun-staLogs', key: 'staLogsFileSkipped', name: f.name, err })
+                    srLog.warn({ event: 'fun-staLogs', key: 'staLogsFileSkipped', name: logNameOf(f.name) }) //err(讀檔錯誤之訊息文字, 含檔案路徑)只回給呼叫端之 errors, 不寫 srLog(D6: 錯誤原文不寫; R-LOG-01)
                 }
             }
         }

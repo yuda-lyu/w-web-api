@@ -265,7 +265,7 @@ describe('api-logLeak (console 診斷不輸出資料值：以含識別值之測�
             noSecret('REQ-006', seg)
         })
 
-        //查詢參數（token 缺漏之分支）：整包 req.query 改印鍵名；原 maskQuery 只遮 token 鍵，其餘參數值（此處 foo／bar／keyTable）照印
+        //查詢參數（token 缺漏之分支）：整包 req.query 改印鍵名；更早之實作只遮 token 鍵、其餘參數值（此處 foo／bar／keyTable）照印
         it('REQ-007 GET /api/getUserByToken 無 token、其他查詢參數為識別值 → errTokenNoPermission；console 只印查詢參數之鍵名', async function() {
             let { seg, r } = await doReq(() => getJson(`${base}/api/getUserByToken?foo=${SECRET}&bar=${SECRET}`), '[API]getUserByToken/check token: invalid token')
             assert.strictEqual(r.msg, 'errTokenNoPermission')
@@ -324,11 +324,11 @@ describe('api-logLeak (console 診斷不輸出資料值：以含識別值之測�
             noSecret('REQ-014', seg)
         })
 
-        //權杖（M 契約：maskTok，照舊）：識別值作為查無之 token，console 只印前後各至多 4 字＋長度；本案例為回歸守護，修前即綠
+        //權杖（wsemi maskDiagToken，ADR-064；字樣同舊）：識別值作為查無之 token，console 只印前後各至多 4 字＋長度；本案例為回歸守護，修前即綠
         it('REQ-015 GET /api/getUserByToken，token 為識別值（查無）→ errUserNotFound；console 只印遮罩後之權杖', async function() {
             let { seg, r } = await doReq(() => getJson(`${base}/api/getUserByToken?token=${SECRET}`), 'can not find the user from token')
             assert.strictEqual(r.msg, 'errUserNotFound')
-            assert.ok(seg.includes('Z...7(len=14)'), `權杖應經 maskTok（14 字元: k＝min(4, floor(14/8))＝1，前後各 1 字）（實得 ${seg.slice(0, 300)}）`)
+            assert.ok(seg.includes('Z...7(len=14)'), `權杖應經 maskDiagToken（14 字元: k＝min(4, floor(14/8))＝1，前後各 1 字）（實得 ${seg.slice(0, 300)}）`)
             noSecret('REQ-015', seg)
         })
 

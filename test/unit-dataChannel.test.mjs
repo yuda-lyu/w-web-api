@@ -121,11 +121,11 @@ describe('unit-dataChannel（資料通道之選項：R-DC-1 只開放 select 並
         assert.strictEqual(await ae({ userId: 'u1', tableName: 'apis', methodName: 'select' }), true)
     })
 
-    it('R-ERR-1：procOrm 之 select 失敗 → 回 getDataError（不外露英文原文），原文入 srLog', async function() {
+    it('R-ERR-1：procOrm 之 select 失敗 → 回 getDataError（不外露英文原文），srLog 只記摘要', async function() {
         selectFail = true
         let r = await exec(srv, 'apis.select', [], 'tok-u1')
         assert.deepStrictEqual(r, { state: 'error', msg: 'getDataError' })
-        assert.deepStrictEqual(logs, [{ event: 'dataChannel', err: 'getDataError', orm: 'failed to select data', tableName: 'apis', methodName: 'select' }])
+        assert.deepStrictEqual(logs, [{ event: 'dataChannel', err: 'getDataError', orm: '(string)', tableName: 'apis', methodName: 'select' }])
     })
 
     it('kpFunExt 不經 authorizeExec；查無使用者之 token 由 getUserIdByToken 拒絕（fail-closed）', async function() {

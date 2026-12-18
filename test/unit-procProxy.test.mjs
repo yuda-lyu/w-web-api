@@ -1,6 +1,6 @@
 //unit：server/procProxy.mjs（測試分頁 proxy，Node 內建 fetch）——起真 http server 直打 proxyRequest，不 mock 接縫。
 //每條斷言對應 spec/流程_測試API.md「規則摘要」之契約與 ADR-029／ADR-031（請求內容原文送出、標頭表為唯一真理源、
-//重複鍵不收斂、轉址逐跳檢核 isAllowTarget）／ADR-033（srLog 不含第三方憑證：標頭只記名稱、網址經 maskUrl、fetch 例外只記名稱與代碼）。
+//重複鍵不收斂、轉址逐跳檢核 isAllowTarget）／ADR-033、ADR-064（srLog 不含第三方憑證：標頭只記名稱、網址經 wsemi maskDiagHttpUrl〔keepPath〕、fetch 例外只記類別與代碼）。
 //兩個 origin：主 server 11082、跨來源 server 11084；11083 保留為「無人監聽」。
 //PROXY-024～026（ADR-034）：kpFunExt 入口 proxyRequestByUser 之依使用者占位（同一使用者處理中再送出 → requestInProgress、不送出）。
 import assert from 'assert'
@@ -107,7 +107,7 @@ function makeHandler(port) {
                 res.writeHead(302, { Location: 'ftp://127.0.0.1/x' })
                 res.end()
             }
-            //轉址網址夾第三方憑證之 fixtures（ADR-033：srLog 之網址一律經 maskUrl）；前綴 /xs 不與上方任一前綴相撞
+            //轉址網址夾第三方憑證之 fixtures（ADR-033、ADR-064：srLog 之網址一律經 maskDiagHttpUrl）；前綴 /xs 不與上方任一前綴相撞
             else if (p.startsWith('/xsblock')) {
                 res.writeHead(302, { Location: `${BASE}/deny?token=SYNTH-REDIR-SECRET` })
                 res.end()
@@ -452,8 +452,8 @@ describe('unit-procProxy', function() {
         })
     }
 
-    //標頭名非法（使用者把「Authorization: Bearer …」整行貼進名稱欄）：名稱本身即含憑證 → 名稱依 M 契約遮罩
-    it('PROXY-018 非法標頭名：名稱經 maskTok 遮罩、不含憑證', async function() {
+    //標頭名非法（使用者把「Authorization: Bearer …」整行貼進名稱欄）：名稱本身即含憑證 → 名稱依權杖遮罩
+    it('PROXY-018 非法標頭名：名稱經 maskDiagToken 遮罩、不含憑證', async function() {
         let name = 'Authorization: Bearer SYNTH-NAME-SECRET-0123'
         await assert.rejects(proxyRequest({ url: `${BASE}/p`, headers: [[name, 'x']] }), (e) => e === 'errProxyRequestFailed')
         assert.deepStrictEqual(logs, [{ event: 'proxyRequest-headers', err: 'errProxyRequestFailed', header: 'Auth...0123(len=44)', reason: 'invalidHeaderName' }])
@@ -469,8 +469,8 @@ describe('unit-procProxy', function() {
         assert.strictEqual(received.length, 0)
     })
 
-    //轉址錯誤之網址一律經 maskUrl（捨棄 query、userinfo；無法解析 → (invalid-url)）：不允許之目標／超限／非 http(s)／Location 無法解析
-    it('PROXY-020 轉址目標不允許（Location 帶 query 權杖）：srLog 之網址經 maskUrl', async function() {
+    //轉址錯誤之網址一律經 maskDiagHttpUrl（keepPath；捨棄 query、userinfo；無法解析 → (invalid-url)）：不允許之目標／超限／非 http(s)／Location 無法解析
+    it('PROXY-020 轉址目標不允許（Location 帶 query 權杖）：srLog 之網址經 maskDiagHttpUrl', async function() {
         let { proxyRequest: pr2 } = procProxy({ srLog, targetPolicy, isAllowTarget: (u) => !u.includes('deny') })
         await assert.rejects(pr2({ url: `${BASE}/xsblock` }), (e) => e === 'errReqTargetNotAllowed')
         assert.deepStrictEqual(logs, [{ event: 'proxyRequest-redirect', err: 'errReqTargetNotAllowed', msg: `redirect target not allowed: ${BASE}/deny` }])
@@ -478,13 +478,13 @@ describe('unit-procProxy', function() {
         assert.ok(!urlsReceived().some((u) => u.startsWith('/deny')), '不允許之轉址目標不得被打到')
     })
 
-    it('PROXY-021 轉址超限（每跳 Location 帶 query 權杖）：srLog 之網址經 maskUrl', async function() {
+    it('PROXY-021 轉址超限（每跳 Location 帶 query 權杖）：srLog 之網址經 maskDiagHttpUrl', async function() {
         await assert.rejects(proxyRequest({ url: `${BASE}/xsloop` }), (e) => e === 'errProxyRequestFailed')
         assert.deepStrictEqual(logs, [{ event: 'proxyRequest-redirect', err: 'errProxyRequestFailed', msg: `too many redirects (> 20), last: ${BASE}/xsloop` }])
         assertLogsNoSecret(['SYNTH-LOOP-SECRET'])
     })
 
-    it('PROXY-022 轉址非 http(s)（Location 含 userinfo 帳密）：srLog 之網址經 maskUrl', async function() {
+    it('PROXY-022 轉址非 http(s)（Location 含 userinfo 帳密）：srLog 之網址經 maskDiagHttpUrl', async function() {
         await assert.rejects(proxyRequest({ url: `${BASE}/xsftp` }), (e) => e === 'errProxyRequestFailed')
         assert.deepStrictEqual(logs, [{ event: 'proxyRequest-redirect', err: 'errProxyRequestFailed', msg: 'unsupported redirect protocol: ftp:' }])
         assertLogsNoSecret(['SYNTH-FTP-SECRET'])
