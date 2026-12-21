@@ -1,6 +1,6 @@
 {
   "name": "w-web-api",
-  "version": "1.1.131",
+  "version": "1.1.132",
   "description": "管理API清單與說明文件並提供線上測試之網站服務",
   "main": "dist/w-web-api.umd.js",
   "engines": {
@@ -9,9 +9,9 @@
   "dependencies": {
     "json5": "^2.2.3",
     "undici": "^8.14.1",
-    "w-component-vue": "^2.5.118",
+    "w-component-vue": "^2.5.119",
     "w-data-collector": "^1.0.112",
-    "w-echarts-vue": "^1.0.92",
+    "w-echarts-vue": "^1.0.93",
     "w-md2html": "^1.1.88",
     "w-serv-hapi": "^1.1.91",
     "w-serv-orm": "^1.1.93",
