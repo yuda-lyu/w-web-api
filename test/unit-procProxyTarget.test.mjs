@@ -9,6 +9,7 @@ import assert from 'assert'
 import http from 'http'
 import procProxy from '../server/procProxy.mjs'
 import createTargetPolicy from '../server/proxyTargetPolicy.mjs'
+import redirectOutbound from './tools/redirectOutbound.mjs'
 
 
 let PORT = 11087
@@ -156,9 +157,16 @@ describe('unit-procProxyTarget（代發請求之內建目標位址政策）', fu
         })
 
         it('公開位址之 IP 字面值不被內建拒絕攔下（連線嘗試以不可路由之逾時／拒絕收場，key 為 errProxyRequestFailed 而非 errReqTargetNotAllowed）', async function() {
-            //93.184.216.34 為公開位址；以極短 timeout 使連線嘗試立即逾時，只驗「未被內建拒絕」（不依賴外網）
+            //93.184.216.34 為公開位址；連線改指本機之未監聽埠而立即被拒，不連外，另記下原欲連之位址（只驗「未被內建拒絕」）
             let { proxyRequest } = mk()
-            await assert.rejects(proxyRequest({ url: 'http://93.184.216.34:81/x', timeout: 50 }), (e) => e === 'errProxyRequestFailed')
+            let r = redirectOutbound()
+            try {
+                await assert.rejects(proxyRequest({ url: 'http://93.184.216.34:81/x' }), (e) => e === 'errProxyRequestFailed')
+            }
+            finally {
+                r.restore()
+            }
+            assert.deepStrictEqual(r.tried, ['93.184.216.34:81'], '確已進到連線階段')
             assert.ok(!logs.some((l) => l.event === 'proxyRequest-target'), '公開位址不得有 proxyRequest-target 之拒絕記錄')
         })
     })
@@ -267,7 +275,7 @@ describe('unit-procProxyTarget（代發請求之內建目標位址政策）', fu
             assert.strictEqual(calls.length, 1, '解析只做 1 次（不二次解析）')
         })
 
-        it('連線池：重用已建立之連線時不再解析（連線之位址為建立當時檢查過者）；關閉連線池後重連須重新解析並重新檢查（DNS 已換成未放行之位址即拒絕）', async function() {
+        it('連線池：重用已建立之連線時不再解析（連線之位址為建立當時檢查過者）；連線中斷後重連須重新解析並重新檢查（DNS 已換成未放行之位址即拒絕）', async function() {
             let { resolver, calls } = mkResolver({ 'pool.test': (n) => (n === 1 ? ['127.0.0.1'] : ['127.0.0.2']) })
             let p = mk({ dnsLookup: resolver }, { allowList: ['127.0.0.1'] })
             let r1 = await p.proxyRequest({ url: `http://pool.test:${PORT}/p1` })
@@ -277,7 +285,8 @@ describe('unit-procProxyTarget（代發請求之內建目標位址政策）', fu
             assert.strictEqual(r2.data.server, 'a', '第 2 次重用同一連線（仍是第 1 次檢查過之 127.0.0.1）')
             assert.strictEqual(calls.length, 1, '重用連線不再解析')
             assert.strictEqual(hits.b.length, 0)
-            await p.close() //關閉連線池 → 之後須重連
+            srvs[0].closeAllConnections() //目標中斷既有連線 → 之後須重連
+            await new Promise((resolve) => setTimeout(resolve, 200)) //讓連線池得知連線已中斷
             await assert.rejects(p.proxyRequest({ url: `http://pool.test:${PORT}/p3` }), (e) => e === 'errReqTargetNotAllowed')
             assert.strictEqual(calls.length, 2, '重連時重新解析')
             assert.strictEqual(hits.b.length, 0, '換成未放行位址後不得連線')
@@ -471,7 +480,10 @@ describe('unit-procProxyTarget（代發請求之內建目標位址政策）', fu
                 }
                 assert.strictEqual(v, 'errReqTargetNotAllowed', mode)
                 assert.strictEqual(nHits(), 0, `${mode} 不得送出`)
-                assert.deepStrictEqual(logs, [{ event: 'proxyRequest-target', err: 'errReqTargetNotAllowed', reason: 'isAllowTarget', hop: 0 }], mode)
+                assert.deepStrictEqual(logs, [
+                    { event: 'inject-isAllowTarget-fail', ...(mode === 'throwStr' ? { upstreamType: 'string', upstreamName: '' } : { upstreamType: 'error', upstreamName: 'Error' }) },
+                    { event: 'proxyRequest-target', err: 'errReqTargetNotAllowed', reason: 'isAllowTargetError', hop: 0 },
+                ], mode)
                 assert.ok(!JSON.stringify(logs).includes(SECRET), mode)
             }
             //轉址跳之鉤子拋錯：首跳放行、轉址跳拋錯 → 固定鍵、只首跳送出
@@ -485,7 +497,65 @@ describe('unit-procProxyTarget（代發請求之內建目標位址政策）', fu
             let { proxyRequest } = mk({ isAllowTarget: throwOnHop }, { allowList: ['127.0.0.1'] })
             await assert.rejects(proxyRequest({ url: `${A}/redir?code=302&to=${encodeURIComponent(`${A}/hop`)}` }), (e) => e === 'errReqTargetNotAllowed')
             assert.strictEqual(hits.a.length, 1)
+            assert.deepStrictEqual(logs.map((o) => [o.event, o.reason]), [['inject-isAllowTarget-fail', undefined], ['proxyRequest-redirect', 'isAllowTargetError']])
             assert.ok(!JSON.stringify(logs).includes(SECRET), '轉址跳之 log 不含鉤子拋出之內容')
+        })
+
+        //R-CHECK-01（ADR-065）：只有恰為 true（或 Promise 解析為 true）才放行；原以真假值判定，回傳 1、'n'、{} 等皆放行
+        it('isAllowTarget 回傳非布林值（同步與 Promise；首跳與轉址跳）→ 拒絕、不送出，警告只記型別；恰為 true 者放行、false 為一般之否決而不警告', async function() {
+            let kinds = [[1, 'number'], [0, 'number'], ['true', 'string'], ['n', 'string'], ['', 'string'], [{}, 'object'], [[], 'array'], [null, 'null'], [undefined, 'undefined'], [() => true, 'function']]
+            for (let [v, type] of kinds) {
+                for (let fn of [() => v, async () => v]) {
+                    logs = []
+                    let { proxyRequest } = mk({ isAllowTarget: fn }, { allowList: ['127.0.0.1'] })
+                    await assert.rejects(proxyRequest({ url: `${A}/nb` }), (e) => e === 'errReqTargetNotAllowed', type)
+                    assert.deepStrictEqual(logs, [
+                        { event: 'inject-isAllowTarget-fail', reason: 'notBoolean', upstreamType: type },
+                        { event: 'proxyRequest-target', err: 'errReqTargetNotAllowed', reason: 'isAllowTargetNotBoolean', hop: 0 },
+                    ], type)
+                }
+            }
+            assert.strictEqual(nHits(), 0, '不得送出')
+
+            //轉址跳：首跳回 true、轉址跳回 1
+            logs = []
+            let { proxyRequest: prHop } = mk({ isAllowTarget: (u) => u.includes('/redir') ? true : 1 }, { allowList: ['127.0.0.1'] })
+            await assert.rejects(prHop({ url: `${A}/redir?code=302&to=${encodeURIComponent(`${A}/hop`)}` }), (e) => e === 'errReqTargetNotAllowed')
+            assert.deepStrictEqual(logs.map((o) => [o.event, o.reason]), [['inject-isAllowTarget-fail', 'notBoolean'], ['proxyRequest-redirect', 'isAllowTargetNotBoolean']])
+            assert.strictEqual(hits.a.length, 1)
+
+            //對照
+            for (let fn of [() => true, async () => true]) {
+                logs = []
+                let { proxyRequest } = mk({ isAllowTarget: fn }, { allowList: ['127.0.0.1'] })
+                assert.strictEqual((await proxyRequest({ url: `${A}/yes` })).status, 200)
+                assert.deepStrictEqual(logs, [])
+            }
+            for (let fn of [() => false, async () => false]) {
+                logs = []
+                let { proxyRequest } = mk({ isAllowTarget: fn }, { allowList: ['127.0.0.1'] })
+                await assert.rejects(proxyRequest({ url: `${A}/no` }), (e) => e === 'errReqTargetNotAllowed')
+                assert.deepStrictEqual(logs, [{ event: 'proxyRequest-target', err: 'errReqTargetNotAllowed', reason: 'isAllowTarget', hop: 0 }])
+            }
+        })
+
+        //R-CHECK-01：檢核函數不落定者，於 checkTimeoutMs 後拒絕（以短時限驗證）；並行請求之拒絕原因互不影響
+        it('isAllowTarget 不落定（首跳與轉址跳）→ checkTimeoutMs 後拒絕、不送出，原因記為逾時；同時之另一請求照其自己之結果', async function() {
+            let { proxyRequest } = mk({ isAllowTarget: (u) => u.includes('/hang-check') ? new Promise(() => {}) : !u.includes('/no'), checkTimeoutMs: 50 }, { allowList: ['127.0.0.1'] })
+            let t0 = Date.now()
+            let rs = await Promise.all(['/hang-check', '/no', '/ok'].map((p) => proxyRequest({ url: `${A}${p}` }).then((r) => r.status, (e) => e)))
+            assert.ok(Date.now() - t0 < 9000, `所給之 50 ms 生效，而非預設之 10000 ms（實得 ${Date.now() - t0} ms）`)
+            assert.deepStrictEqual(rs, ['errReqTargetNotAllowed', 'errReqTargetNotAllowed', 200])
+            assert.deepStrictEqual(logs.filter((o) => o.event === 'proxyRequest-target').map((o) => o.reason).sort(), ['isAllowTarget', 'isAllowTargetTimeout'])
+            assert.deepStrictEqual(logs.filter((o) => o.event === 'inject-isAllowTarget-fail'), [{ event: 'inject-isAllowTarget-fail', reason: 'timeout' }])
+            assert.deepStrictEqual(hits.a.map((h) => h.url), ['/ok'])
+
+            logs = []
+            hits.a.length = 0
+            assert.strictEqual((await proxyRequest({ url: `${A}/redir?code=302&to=${encodeURIComponent(`${A}/hop`)}` })).status, 200, '對照：轉址跳回 true 者照常')
+            let { proxyRequest: prHop } = mk({ isAllowTarget: (u) => u.includes('/redir') ? true : new Promise(() => {}), checkTimeoutMs: 50 }, { allowList: ['127.0.0.1'] })
+            await assert.rejects(prHop({ url: `${A}/redir?code=302&to=${encodeURIComponent(`${A}/hop`)}` }), (e) => e === 'errReqTargetNotAllowed')
+            assert.deepStrictEqual(logs.map((o) => [o.event, o.reason]), [['inject-isAllowTarget-fail', 'timeout'], ['proxyRequest-redirect', 'isAllowTargetTimeout']])
         })
 
         it('兩者皆通過 → 放行並連線', async function() {
@@ -514,7 +584,7 @@ describe('unit-procProxyTarget（代發請求之內建目標位址政策）', fu
         it('close 立即終止進行中之請求（不等其逾時；呼叫端可給較長之 timeout，stop 不應被拖住）：請求以 errProxyRequestFailed 結束、close 於 3 秒內回傳', async function() {
             this.timeout(20000)
             let p = mk({}, { allowList: ['127.0.0.1'] })
-            let pm = p.proxyRequest({ url: `${A}/hang`, timeout: 600000 }).then(() => 'resolved', (e) => e)
+            let pm = p.proxyRequest({ url: `${A}/hang`, timeout: 300000 }).then(() => 'resolved', (e) => e)
             let t0 = Date.now()
             while (hits.a.length === 0 && Date.now() - t0 < 5000) {
                 await new Promise((resolve) => setTimeout(resolve, 20))
@@ -526,12 +596,47 @@ describe('unit-procProxyTarget（代發請求之內建目標位址政策）', fu
             assert.strictEqual(await pm, 'errProxyRequestFailed', '進行中之請求被終止，回固定鍵')
         })
 
-        it('close 後可再發請求（連線池依需要重建）；重複 close 不拋錯', async function() {
+        it('close 為終態：其後之請求不送出、回 errProxyRequestFailed；從未連線者亦同；重複 close 不拋錯', async function() {
             let p = mk({}, { allowList: ['127.0.0.1'] })
             assert.strictEqual((await p.proxyRequest({ url: `${A}/c1` })).status, 200)
             await p.close()
             await p.close()
-            assert.strictEqual((await p.proxyRequest({ url: `${A}/c2` })).status, 200)
+            await assert.rejects(p.proxyRequest({ url: `${A}/c2` }), (e) => e === 'errProxyRequestFailed')
+            let p2 = mk({}, { allowList: ['127.0.0.1'] })
+            await p2.close()
+            await assert.rejects(p2.proxyRequest({ url: `${A}/c3` }), (e) => e === 'errProxyRequestFailed')
+            assert.deepStrictEqual(hits.a.map((h) => h.url), ['/c1'])
+        })
+
+        it('close 時仍在等候 isAllowTarget 之請求：檢查其後通過亦不送出（首跳與轉址之第 2 跳），不另記錯誤', async function() {
+            for (let hop of [0, 1]) {
+                hits = { a: [], b: [] }
+                let n = 0
+                let waiting = null
+                let pmWaiting = new Promise((resolve) => {
+                    waiting = resolve
+                })
+                let allow = null
+                let isAllowTarget = () => {
+                    if (n++ < hop) {
+                        return true
+                    }
+                    waiting()
+                    return new Promise((resolve) => {
+                        allow = resolve
+                    })
+                }
+                let p = mk({ isAllowTarget }, { allowList: ['127.0.0.1'] })
+                let url = hop === 0 ? `${A}/late` : `${A}/redir?code=307&to=${encodeURIComponent(`${A}/late`)}`
+                let pm = p.proxyRequest({ method: 'POST', url, body: 'x' }).then(() => 'resolved', (e) => e)
+                await pmWaiting
+                await p.close()
+                logs = []
+                allow(true)
+                assert.strictEqual(await pm, 'errProxyRequestFailed')
+                assert.ok(!hits.a.some((h) => h.url === '/late'), `第 ${hop} 跳不得送出`)
+                assert.deepStrictEqual(logs, [])
+            }
         })
     })
 })

@@ -1,6 +1,8 @@
+import fs from 'fs'
 import assert from 'assert'
 import cacheSt from 'wsemi/src/cacheSt.mjs'
 import createLockSave from '../server/lockSave.mjs'
+import { calcProxyMaxMs } from '../server/procProxy.mjs'
 
 
 //
@@ -95,6 +97,21 @@ describe('lockSave (後端清單儲存雙擊防護, ADR-034)', function() {
         assert.strict.equal(err, 'requestInProgress')
         d.resolve('ok')
         assert.strict.equal(await r1, 'ok')
+    })
+
+
+    //占位逾時須長於一次代發請求之最久時間（否則請求未結束，同一使用者即可再送出）
+    it('UNIT-LS-006 WWebApi 之占位逾時隨 checkTimeoutMs 放大：恆大於代發請求之最久時間，一般設定為 30 分鐘', function() {
+        assert.strictEqual(calcProxyMaxMs(10000), 320000, '首跳檢查 10 秒 + 上限 300 秒 + 最後一跳檢查 10 秒')
+        let src = fs.readFileSync('./server/WWebApi.mjs', 'utf8')
+        let m = /cacheSt\(\{ timeExpire: (.+?) \}\)\n/.exec(src)
+        assert.ok(m, '占位逾時須明給')
+        let calc = new Function('checkTimeoutMs', 'calcProxyMaxMs', `return ${m[1]}`) //eslint-disable-line no-new-func
+        assert.strictEqual(calc(10000, calcProxyMaxMs), 30 * 60 * 1000)
+        for (let ms of [1, 10000, 30 * 60 * 1000, 2147483647]) {
+            let v = calc(ms, calcProxyMaxMs)
+            assert.ok(Number.isSafeInteger(v) && v > calcProxyMaxMs(ms), String(ms))
+        }
     })
 
 })

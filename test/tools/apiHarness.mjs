@@ -114,6 +114,14 @@ async function startApiServer({ name, port, opt = null, files = null, pipeOut = 
     let setFailItems = async (value) => {
         await ipc('failItems', { value })
     }
+    //setCwd: 改子行程之目前目錄(相對於其當時者)
+    let setCwd = async (value) => {
+        await ipc('chdir', { value })
+    }
+    //setBadRows: 注入讀回之列有拋錯之欄位, value 如 { select: 1 }, 見 apiServerChild 之 mkBadRow
+    let setBadRows = async (value) => {
+        await ipc('badRows', { value })
+    }
     let getOps = async (clear = false) => {
         let r = await ipc('ops', { clear })
         return r.value
@@ -126,6 +134,15 @@ async function startApiServer({ name, port, opt = null, files = null, pipeOut = 
     //getVerifyAppCalls: 部署方 verifyAppUser 之呼叫記錄 [{ userId, from, isApp }]（clear=true 取後清空）
     let getVerifyAppCalls = async (clear = false) => {
         let r = await ipc('verifyAppCalls', { clear })
+        return r.value
+    }
+    //setHook: 檢查函數之回傳情境（見 apiServerChild 之 KINDS）, 未列之鍵還原為照使用者情境
+    let setHook = async (value = {}) => {
+        await ipc('hook', { value })
+    }
+    //getRoutes: 執行中伺服器之全部路由 [{ method, path }]
+    let getRoutes = async () => {
+        let r = await ipc('routes')
         return r.value
     }
     let now = async () => {
@@ -153,7 +170,7 @@ async function startApiServer({ name, port, opt = null, files = null, pipeOut = 
         fs.rmSync(cwd, { recursive: true, force: true })
     }
 
-    return { base, cwd, fun, sync, list, wipe, seed, setDelays, setFails, setFailItems, getOps, getVerifyCalls, getVerifyAppCalls, getOut, now, stop }
+    return { base, cwd, fun, sync, list, wipe, seed, setDelays, setFails, setFailItems, setBadRows, setCwd, getOps, getVerifyCalls, getVerifyAppCalls, setHook, getRoutes, getOut, now, stop }
 }
 
 

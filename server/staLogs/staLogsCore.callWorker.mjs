@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'url'
 import { Worker } from 'worker_threads'
+import get from 'lodash-es/get.js'
 import genPm from 'wsemi/src/genPm.mjs'
 import { staLogs as staLogsCore } from './staLogsCore.mjs'
 import resolveShellWorker from './resolveShellWorker.mjs'
@@ -18,12 +19,17 @@ function getShellWorkerPath() {
 }
 
 
-//runWorker: 以單一 worker 執行掃描, 回傳 worker 之 payload; fpWk 可注入 (測試用), 未給則以 getShellWorkerPath 解析
+//WORKER_TIMEOUT_MS: 單次掃描之時限(ms). 掃描大量 log 檔可達數分鐘, 故取遠大於正常耗時之值, 只用於 worker 卡住(不回訊息亦不結束)時使呼叫端得以結束
+let WORKER_TIMEOUT_MS = 10 * 60 * 1000
+
+
+//runWorker: 以單一 worker 執行掃描, 回傳 worker 之 payload; fpWk 與 timeoutMs 可注入 (測試用), 未給則以 getShellWorkerPath 解析與取 WORKER_TIMEOUT_MS
 //  解析失敗時 reject 該 Error(訊息含已試之位置), 不 spawn
-//  終止路徑一律走 settle(): message(done/error) / error / exit 三者任一先到者定案, 其餘為 no-op, 且皆 terminate 回收
+//  終止路徑一律走 settle(): message(done/error) / error / exit / 逾時 四者任一先到者定案, 其餘為 no-op, 且皆 terminate 回收
 //  exit 為必要: worker 未送任何訊息即結束 (如 worker 內 process.exit) 時若無 exit 監聽, promise 永不落定,
 //  又因 staLogsCore 之 single-flight 以 finally 釋放 in-flight key, 該 key 會永久卡死 (後續同參數呼叫皆取得死 promise, 需重啟後端)
-function runWorker(param, fpWk = '') {
+//  逾時為必要: worker 存活而不回訊息時, 上列三事件皆不發生, 同樣使該 key 永久卡死
+function runWorker(param, fpWk = '', timeoutMs = WORKER_TIMEOUT_MS) {
     let pm = genPm()
 
     //fpWk
@@ -42,7 +48,9 @@ function runWorker(param, fpWk = '') {
 
     //settle
     let settled = false
+    let timer = null
     let settle = (fn, v) => {
+        clearTimeout(timer)
         if (!settled) {
             settled = true
             fn(v)
@@ -71,26 +79,32 @@ function runWorker(param, fpWk = '') {
         settle(pm.reject, new Error(`staLogs worker exited without result, code=${code}`))
     })
 
+    timer = setTimeout(() => {
+        settle(pm.reject, new Error('staLogs worker timeout'))
+    }, timeoutMs)
+
     wk.postMessage(param)
 
     return pm
 }
 
 
-//scanFilesByWorker: 把「需重掃之檔案清單」交給單一 worker 掃描 (主執行緒不阻塞), 回傳每檔彙總
-async function scanFilesByWorker(files, tStartMs, fmt) {
+//scanFilesByWorker: 把「需重掃之檔案清單」交給單一 worker 掃描 (主執行緒不阻塞), 回傳每檔彙總; wk 之 fpWk、timeoutMs 見 runWorker (測試用)
+async function scanFilesByWorker(files, tStartMs, fmt, wk = {}) {
 
     //無需重掃時不 spawn
     if (files.length === 0) {
         return []
     }
 
-    return runWorker({ files, tStartMs, fmt })
+    return runWorker({ files, tStartMs, fmt }, get(wk, 'fpWk'), get(wk, 'timeoutMs'))
 }
 
 
+//staLogs: opt.wk 為測試用之 { fpWk, timeoutMs }, 其餘見 staLogsCore
 function staLogs(timeLength = 7, timeInterval = 'hr', opt = {}) {
-    return staLogsCore(timeLength, timeInterval, { ...opt, scanFiles: scanFilesByWorker })
+    let wk = get(opt, 'wk')
+    return staLogsCore(timeLength, timeInterval, { ...opt, scanFiles: (files, tStartMs, fmt) => scanFilesByWorker(files, tStartMs, fmt, wk) })
 }
 
 

@@ -5,6 +5,7 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import ltdtpick from 'wsemi/src/ltdtpick.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 
 
 //pickErrName／pickErrCode：fetch 例外之 reject 訊息只帶名稱與代碼（形狀同 w-web-sso：名稱 /^[A-Za-z]{1,40}$/、代碼 /^[A-Z][A-Z0-9_]{1,40}$/，不合形狀回 ''），
@@ -39,13 +40,21 @@ let kpKs = {
 }
 
 
-async function provideTabs(url, keyTable, group, rows) {
+//DEF_TIMEOUT_MS: 整個請求(送出、等候、收取回應)之時限預設值(ms); 逾時後伺服器端可能仍在處理, 故取較長之值
+let DEF_TIMEOUT_MS = 300 * 1000
+
+
+async function provideTabs(url, keyTable, group, rows, opt = {}) {
     //url: 伺服器提供的接入網址, 例如 http://localhost:11005/syncAndReplaceTabs?token={token}&keyTable={keyTable}
     //keyTable: 資料表名
     //group: 指陣列數據所屬群組(來源範圍)
     //rows: 陣列數據, 每列須帶 srcKey(group 內唯一且穩定之非空字串; 缺則於此即 reject、不送出); 只送出 ks_apis 白名單內之欄位(不含 id: 外部不得指定內部 id;
     //  本系統擁有之欄位如 tokens、authType、authConfigJson 亦不送、伺服器亦不寫)
+    //opt.timeoutMs: 整個請求之時限(ms), 1 至 2147483647 之整數, 未給或無效取 300000; 逾時即 reject 'Request failed: TimeoutError', 此時匯入可能已在伺服器端完成, 再送一次即可(依 srcKey 差異同步, 重送不重複新增)
     //成功時 resolve 伺服器回應之 { nAdd, nUpdate, nDel, nSame }
+
+    //timeoutMs
+    let timeoutMs = getOptReader('provideTabs', opt).int('timeoutMs', DEF_TIMEOUT_MS, { use: 'timer', min: 1 }, 'an integer from 1 to 2147483647')
 
     //pm
     let pm = genPm()
@@ -79,10 +88,12 @@ async function provideTabs(url, keyTable, group, rows) {
     // console.log('rin', rin)
 
     //fetch（Node 內建；改造前為 axios，非 2xx 由 axios 拋錯落 catch → 此處以 res.ok 判定維持同一語意）
+    let signal = AbortSignal.timeout(timeoutMs)
     await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify(rin),
+        signal,
     })
         .catch((err) => {
             //fetch 例外（連線拒絕／DNS／網址無法解析或含 userinfo）：其 message 可能含完整網址（網址內有 token），故改以只含
@@ -93,6 +104,9 @@ async function provideTabs(url, keyTable, group, rows) {
         .then(async (res) => {
             // console.log('then', res)
             if (!res.ok) {
+                if (res.body) {
+                    res.body.cancel().catch(() => {}) //不讀取之本體須取消，否則連線留到逾時或回收為止
+                }
                 return Promise.reject(new Error(`Request failed with status code ${res.status}`)) //同 axios 之訊息格式與 Error 型別
             }
             let data = await res.json()
@@ -108,7 +122,8 @@ async function provideTabs(url, keyTable, group, rows) {
         })
         .catch((err) => {
             // console.log('catch', err)
-            pm.reject(err)
+            //逾時亦可能發生於收取回應本體期間(由 res.json 拋出), 與送出期間之逾時回同一訊息
+            pm.reject(signal.aborted ? new Error('Request failed: TimeoutError') : err)
         })
 
     return pm

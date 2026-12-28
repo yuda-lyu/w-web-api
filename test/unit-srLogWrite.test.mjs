@@ -3,7 +3,7 @@
 //與其他單元測試之分工: 各模組之單元測試以替身 srLog 驗「寫了哪些鍵、值為何」; 本檔驗「真的寫進檔案之文字」——含 JSON 單行、換行與雙向字元不得製造偽造紀錄、各資料值不得出現在檔案任何位置.
 //D6 表之 6 列各至少一案(對照見各案標題之 [D6-n]):
 //  [D6-1] 使用者主鍵(userId)、事件名、結果鍵 → 原文(來自請求端者單行化並限長, 固定集合之表名與方法名在集合內者照記)     SW-001、SW-002、SW-003
-//  [D6-2] 後端與資料庫之錯誤原文(err.message、字串拒絕值)→ getDiagBriefErr 摘要                                     SW-004、SW-005、SW-009
+//  [D6-2] 後端與資料庫之錯誤原文(err.message、字串拒絕值)→ getDiagBriefErr 摘要                                     SW-004、SW-005、SW-009、SW-013
 //  [D6-3] API 內容欄位(名稱、說明、欄位值、代理之請求與回應本文)→ 不寫值, 只寫欄名、列號、筆數或形狀                     SW-006、SW-007
 //  [D6-4] 代理目標網址 → maskDiagHttpUrl(keepPath), 含帳密與 ?token=a&token=b 之陣列                                  SW-008
 //  [D6-5] 資料列主鍵(使用者 id 除外)→ 不寫                                                                            SW-004、SW-006
@@ -21,7 +21,8 @@ import http from 'http'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import maskDiagToken from 'wsemi/src/maskDiagToken.mjs'
-import srLogInit, { logResKey, logText } from '../server/srLog.mjs'
+import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import srLogInit, { logResKey, logText, LOG_ERR_OPT } from '../server/srLog.mjs'
 import getOptDataChannel from '../server/getOptDataChannel.mjs'
 import procApis from '../server/procApis.mjs'
 import createSyncApis from '../server/syncApis.mjs'
@@ -399,6 +400,21 @@ describe('unit-srLogWrite (srLog 實際落檔之內容斷言, D6, R-LOG-01)', fu
         }
         let { logs } = await log.read()
         A.equal(evs(logs, 'proxyRequest-fetch')[0].errName, 'TimeoutError')
+    })
+
+
+    it('SW-013 [D6-2] 包一層之錯誤(cause 帶代碼): 摘要取內層之代碼, 兩層之原文皆不落檔', async function() {
+        let log = mkLog()
+        let es = [
+            new TypeError('fetch failed leak@example.com', { cause: Object.assign(new Error('connect SECRET'), { code: 'ECONNREFUSED' }) }),
+            new Error('outer leak@example.com', { cause: mkDbErr() }),
+            new Error('outer', { cause: new Error('no code SECRET') }),
+        ]
+        for (let e of es) {
+            log.srLog.error({ event: 'nested', err: getDiagBriefErr(e, LOG_ERR_OPT) })
+        }
+        let { logs } = await log.read()
+        A.deepEqual(logs.map((o) => o.err), ['(TypeError ECONNREFUSED)', '(Error 11000)', '(Error)'])
     })
 
 

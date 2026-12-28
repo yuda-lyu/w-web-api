@@ -102,10 +102,10 @@ describe('unit-dataChannel（資料通道之選項：R-DC-1 只開放 select 並
         assert.deepStrictEqual(calls, [{ userId: 'u1', tableName: 'apis', methodName: 'select', input: undefined }])
     })
 
-    it('apis.save／insert／del → invalid func（未綁定），不呼叫 procOrm', async function() {
+    it('apis.save／insert／del → can not find function（未綁定），不呼叫 procOrm', async function() {
         for (let m of ['save', 'insert', 'del']) {
             let r = await exec(srv, `apis.${m}`, [[{ id: 'p1', name: 'n', url: 'u' }]], 'tok-u1')
-            assert.deepStrictEqual(r, { state: 'error', msg: `invalid func[apis.${m}]` })
+            assert.deepStrictEqual(r, { state: 'error', msg: 'can not find function' }, `apis.${m}`)
         }
         assert.deepStrictEqual(calls, [])
     })

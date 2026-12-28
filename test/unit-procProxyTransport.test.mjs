@@ -199,17 +199,17 @@ describe('unit-procProxyTransport（代發傳輸 undici 8.x 之契約釘住）',
 
 
     describe('UD8-01 相依與執行環境', function() {
-        it('package.json：dependencies.undici 為 ^8.14.1、engines.node 為 >=22.19.0；已安裝之 undici 主版本為 8 且不低於 8.14.1；執行之 Node 符合 engines', function() {
+        it('package.json：dependencies.undici 為 ^8.14.1、engines.node 為 >=24；已安裝之 undici 主版本為 8 且不低於 8.14.1；執行之 Node 符合 engines', function() {
             //2026-11-14 主控:undici 8.12.3 → 8.12.4(每日外部依賴檢查之升級)後同步提高釘住之下限
             //2026-11-28 主控:undici 8.12.4 → 8.13.1(每日外部依賴檢查之升級;8.13.0 收嚴已中止請求之處理)後同步提高;UD8-02～08 於 8.13.1 皆綠
             //2026-12-12 主控:undici 8.13.1 → 8.14.1(每日外部依賴檢查之升級;8.14.1 修 13 個 repo 級 GHSA,收嚴 TLS／轉址／快取／代理)後同步提高
             let pkg = JSON.parse(fs.readFileSync(path.join(dirRepo, 'package.json'), 'utf8'))
             assert.strictEqual(pkg.dependencies.undici, '^8.14.1')
-            assert.strictEqual(pkg.engines.node, '>=22.19.0')
+            assert.strictEqual(pkg.engines.node, '>=24') //2026-12-28 主控: 隨 wsemi 等自有套件之要求提高(undici 8.x 本身為 >=22.19.0)
             let inst = JSON.parse(fs.readFileSync(path.join(dirRepo, 'node_modules', 'undici', 'package.json'), 'utf8'))
             assert.strictEqual(numTuple(inst.version)[0], 8, `已安裝 ${inst.version}`)
             assert.ok(cmpTuple(numTuple(inst.version), [8, 14, 1]) >= 0, `已安裝 ${inst.version}`)
-            assert.ok(cmpTuple(numTuple(process.versions.node), [22, 19, 0]) >= 0, `Node ${process.versions.node}`)
+            assert.ok(cmpTuple(numTuple(process.versions.node), [24, 0, 0]) >= 0, `Node ${process.versions.node}`)
         })
     })
 
@@ -328,13 +328,13 @@ describe('unit-procProxyTransport（代發傳輸 undici 8.x 之契約釘住）',
             assert.ok(Date.now() - t0 < 1500, `close 後連線應立即結束（實得 ${Date.now() - t0}ms；undici 閒置逾時為數秒）`)
         })
 
-        it('close 後再發請求 → 重建連線池並重新建連（連線數 +1）', async function() {
+        it('close 後再發請求 → 不建連線、回固定鍵（停止為終態，VA1）', async function() {
             let a = await srv('http')
             let p = mk()
             await p.proxyRequest({ url: `${a.origin}/c1` })
             await p.close()
-            await p.proxyRequest({ url: `${a.origin}/c2` })
-            assert.strictEqual(a.conns, 2)
+            await assert.rejects(p.proxyRequest({ url: `${a.origin}/c2` }), (e) => e === 'errProxyRequestFailed')
+            assert.strictEqual(a.conns, 1)
         })
     })
 

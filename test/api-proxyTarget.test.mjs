@@ -8,6 +8,7 @@
 //斷言：被拒者 echo 零命中、回應只含固定 key（不回顯目標位址與憑證）、srLog 有 proxyRequest-target 且只含原因類別與跳數；放行者 echo 命中且回應為目標之內容。
 import assert from 'assert'
 import http from 'http'
+import { pathToFileURL } from 'url'
 import { startApiServer, waitLogs } from './tools/apiHarness.mjs'
 import { callFun } from './tools/apiMain.mjs'
 
@@ -52,7 +53,7 @@ describe('api-proxyTarget (代發請求之內建目標位址政策: 預設拒絕
             echo.once('error', reject)
             echo.listen(PORT_ECHO, '127.0.0.1', resolve)
         })
-        Sdef = await startApiServer({ name: 'api-proxyTarget-def', port: PORT_DEF })
+        Sdef = await startApiServer({ name: 'api-proxyTarget-def', port: PORT_DEF, env: { REDIRECT_OUTBOUND: '1', NODE_OPTIONS: `--import=${pathToFileURL('./test/tools/redirectOutbound.mjs').href}` } }) //往公開位址之連線改指本機未監聽之埠, 測試不連外
         Slst = await startApiServer({ name: 'api-proxyTarget-lst', port: PORT_LST, opt: { proxyAllowList: ['127.0.0.1'] } })
         Sall = await startApiServer({ name: 'api-proxyTarget-all', port: PORT_ALL, opt: { proxyAllowInternal: 'y' } })
     })
@@ -99,8 +100,8 @@ describe('api-proxyTarget (代發請求之內建目標位址政策: 預設拒絕
             })
         }
 
-        it('公開位址不被內建拒絕攔下（以極短 timeout 使連線立即失敗：errProxyRequestFailed，而非 errReqTargetNotAllowed）', async function() {
-            let r = await go(Sdef, 'http://93.184.216.34:81/a', { timeout: 50 })
+        it('公開位址不被內建拒絕攔下（連線改指本機未監聽之埠而失敗：errProxyRequestFailed，而非 errReqTargetNotAllowed）', async function() {
+            let r = await go(Sdef, 'http://93.184.216.34:81/a')
             assert.strictEqual(r.msg, 'errProxyRequestFailed')
         })
 

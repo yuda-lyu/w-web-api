@@ -39,11 +39,12 @@ const EXCEPTIONS = [
 
 //各檔之站點數(AST 計; 與另一種計法相符, 見 SG-002); 其餘檔 0
 const SITES = {
-    'server/WWebApi.mjs': 14,
+    'server/WWebApi.mjs': 15,
+    'server/outKey.mjs': 2,
     'server/getOptDataChannel.mjs': 1,
     'server/ormErrKey.mjs': 1,
     'server/procApis.mjs': 3,
-    'server/procProxy.mjs': 6,
+    'server/procProxy.mjs': 9,
     'server/staLogs/staLogsCore.mjs': 1,
     'server/syncApis.mjs': 10,
 }
@@ -170,9 +171,9 @@ describe('srLog 寫入站點之引數守門 (D6, R-LOG-03)', function() {
     it('SG-003 植入違規於真實檔案(記憶體中之複本)各一: 掃描須回報恰一項新違規(錨點須存在)', function() {
         //[檔, 錨點(原文, 須存在; 出現多處者取首個出現處), 取代文, 預期之違規類別, 預期之違規文字]
         let plants = [
-            ['server/WWebApi.mjs', 'srLog.error({ event: ev, err: logResKey(err) })', 'srLog.error({ event: ev, err: err.message })', '.message', 'err.message'], //kpfun 之錯誤原文改回
-            ['server/WWebApi.mjs', 'srLog.error({ event: ev, err: logResKey(err) })', 'srLog.error({ event: ev, err: logText(err.message) })', '.message', 'err.message'], //清理類包住錯誤原文仍違規(外審 sol#10)
-            ['server/WWebApi.mjs', 'srLog.error({ event, err: logResKey(err) })', 'srLog.error({ event, err: err })', 'raw error variable', 'err'], //route 邊界改回原值
+            ['server/outKey.mjs', 'srLog.error({ event, msg: key, err: getDiagBriefErr(err, LOG_ERR_OPT) })', 'srLog.error({ event, msg: key, err: err.message })', '.message', 'err.message'], //kpfun 與 route 邊界之錯誤原文改回
+            ['server/outKey.mjs', 'srLog.error({ event, msg: key, err: getDiagBriefErr(err, LOG_ERR_OPT) })', 'srLog.error({ event, msg: key, err: logText(err.message) })', '.message', 'err.message'], //清理類包住錯誤原文仍違規(外審 sol#10)
+            ['server/outKey.mjs', 'srLog.error({ event, err: key })', 'srLog.error({ event, err: err })', 'raw error variable', 'err'], //已知鍵改回原值
             ['server/WWebApi.mjs', 'srLog.info({ event: \'verifyClientUser\', from, userId: get(user, \'id\', \'\') })', 'srLog.info({ event: \'verifyClientUser\', from, userId: user.email })', '.email', 'user.email'],
             ['server/WWebApi.mjs', 'srLog.info({ event: \'api/getApisList\', userId })', 'srLog.info({ event: \'api/getApisList\', userId: token })', 'identifier token', 'token'], //權杖原值
             ['server/getOptDataChannel.mjs', '...logNames(tableName, methodName) })', '...logNames(tableName, methodName), v: input.name })', '.name', 'input.name'],
@@ -261,7 +262,10 @@ describe('srLog 寫入站點之引數守門 (D6, R-LOG-03)', function() {
         const NAME_ONLY = 'server/staLogs/staLogsCore.mjs|fun-staLogs'
         //敏感事件之鍵集合(同一檔同一事件之全部站點之聯集; event 不列; 事件名為樣板或變數者歸於 '' 事件)
         const PINNED = {
-            'server/WWebApi.mjs|': ['err'], //注入函數之 onFail、orm-diag 之轉寫、kpfun 與 route 邊界
+            'server/WWebApi.mjs|': [], //注入函數之 onFail、orm-diag 之轉寫、kpfun 之成功
+            'server/WWebApi.mjs|boot-genEntry': ['err', 'key'],
+            'server/WWebApi.mjs|WServHapiServer-init-error': ['msg'],
+            'server/outKey.mjs|': ['err', 'msg'], //kpfun 與 route 邊界(msg 只為固定鍵 anUnexpectedErrorOccurred)
             'server/WWebApi.mjs|verifyClientUser': ['from', 'userId'],
             'server/WWebApi.mjs|verifyAppUser': ['from', 'userId'],
             'server/WWebApi.mjs|api/getUserByToken': ['userId'],
@@ -274,7 +278,9 @@ describe('srLog 寫入站點之引數守門 (D6, R-LOG-03)', function() {
             'server/procApis.mjs|': ['err'],
             'server/procProxy.mjs|proxyRequest-headers': ['err', 'header', 'reason'],
             'server/procProxy.mjs|proxyRequest-target': ['err', 'hop', 'reason'],
-            'server/procProxy.mjs|proxyRequest-redirect': ['err', 'msg'],
+            'server/procProxy.mjs|proxyRequest-redirect': ['err', 'msg', 'reason'],
+            'server/procProxy.mjs|proxyRequest-response': ['err', 'hop'],
+            'server/procProxy.mjs|inject-isAllowTarget-fail': [],
             'server/procProxy.mjs|proxyRequest-fetch': ['err', 'errCode', 'errName'],
             'server/syncApis.mjs|syncAndReplaceTabs': ['err', 'field', 'group', 'index', 'keyTable', 'reason'],
             'server/syncApis.mjs|syncAndReplaceTabs-orm': ['err', 'group', 'keyTable', 'orm', 'step'],
@@ -284,9 +290,9 @@ describe('srLog 寫入站點之引數守門 (D6, R-LOG-03)', function() {
             [NAME_ONLY]: ['key', 'name'],
         }
         //鍵名無從得知之站點(以展開、計算鍵、變數傳入物件或無物件引數): 皆經逐一核對——WWebApi 2 處(wrapInjected 之 onFail 描述物件 info 〔只含白名單 key 或型別與名稱形狀〕與 orm-diag 之 genDiagFunLog 轉寫〔safeKeys 名單另由 unit-ormDiagLog 釘住〕);
-        //  getOptDataChannel 1 處(...logNames, 只含經 logKey 之 tableName、methodName)、ormErrKey 1 處(...info, 呼叫處見 SG-006)、procApis 1 處(logExternal 之 ...extra, 呼叫處只給欄位名與固定原因)、
+        //  procProxy 1 處(isAllowTarget 之 onFail 描述物件 info, 同上); getOptDataChannel 1 處(...logNames, 只含經 logKey 之 tableName、methodName)、ormErrKey 1 處(...info, 呼叫處見 SG-006)、procApis 1 處(logExternal 之 ...extra, 呼叫處只給欄位名與固定原因)、
         //  syncApis 3 處(rejectRow 之 ...{ reason }、diff 之 ...r 兩處〔只含四個筆數〕)
-        const SPREAD = { 'server/WWebApi.mjs': 2, 'server/getOptDataChannel.mjs': 1, 'server/ormErrKey.mjs': 1, 'server/procApis.mjs': 1, 'server/syncApis.mjs': 3 }
+        const SPREAD = { 'server/WWebApi.mjs': 2, 'server/getOptDataChannel.mjs': 1, 'server/ormErrKey.mjs': 1, 'server/procApis.mjs': 1, 'server/procProxy.mjs': 1, 'server/syncApis.mjs': 3 }
 
         let bad = ({ ev, spread, used }) => {
             let out = []

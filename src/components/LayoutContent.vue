@@ -39,7 +39,8 @@
                 :autoSwitchToHide="true"
                 :autoSwitchToShow="true"
                 :autoSwitchToFloat="true"
-                :switchWidth="drawerWidth*2.3"
+                :autoSwitchToFix="true"
+                :switchWidth="drawerWidth + 416"
             >
 
                 <template v-slot:drawer="props">

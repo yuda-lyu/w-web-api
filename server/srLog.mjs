@@ -1,8 +1,8 @@
 import get from 'lodash-es/get.js'
 import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import ispint from 'wsemi/src/ispint.mjs'
-import cint from 'wsemi/src/cint.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import getDiagShape from 'wsemi/src/getDiagShape.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 import maskDiagText from 'wsemi/src/maskDiagText.mjs'
@@ -14,24 +14,22 @@ import WSyslog from 'w-syslog/src/WSyslog.mjs'
 //錯誤一律 log 其 err key（對齊「後端錯誤須 log err key」原則），供事後識別。
 let init = (opt = {}) => {
 
+    //rd
+    let rd = getOptReader('w-web-api', opt)
+
     let fdLog = get(opt, 'logFd', '')
     if (!isestr(fdLog)) {
         fdLog = './logs'
     }
 
-    let interval = get(opt, 'logInterval', '')
-    if (!isestr(interval)) {
-        interval = 'hr'
-    }
+    //interval, 未給或非 'hr'、'day' 取 'hr'
+    let interval = rd.enum('logInterval', 'hr', ['hr', 'day'], '\'hr\' or \'day\'')
 
-    //numKeep, settings 之 logNumKeep (opt-in): 未給採 w-syslog 預設 (hr: 365*24, day: 365), 有給但非正整數視為設定錯誤
-    let numKeep = get(opt, 'logNumKeep', null)
+    //numKeep, settings 之 logNumKeep (opt-in): 未給(含空字串)採 w-syslog 預設 (hr: 365*24, day: 365); 決定刪除哪些 log 檔, 故有給而無效即拋錯, 不退回預設
+    let numKeep = rd.strict('logNumKeep', null, (v) => v === '' || iseint(v, { min: 1, max: 1e9 }), 'an integer from 1 to 1000000000')
     let o = { fdLog, interval }
     if (numKeep !== null && numKeep !== undefined && numKeep !== '') {
-        if (!ispint(numKeep)) {
-            throw new Error(`invalid logNumKeep[${numKeep}], must be positive integer`)
-        }
-        o.numKeep = cint(numKeep)
+        o.numKeep = Number(numKeep)
     }
 
     let srLog = WSyslog(o)
@@ -51,12 +49,12 @@ let init = (opt = {}) => {
 export const LOG_TEXT_OPT = Object.freeze({ oneline: true, maxLen: 256 })
 
 
-//LOG_ERR_OPT: 錯誤原文改寫摘要(getDiagBriefErr)之設定, 輸出行內字串 '(errType errCode)'; 本套件可搭配任一 w-orm-*, 故宣告 wsemi 之全部資料庫代碼集合(與 w-web-sso、w-web-perm 同一組); 巢狀錯誤鍵為 sequelize 之 original、parent
+//LOG_ERR_OPT: 錯誤原文改寫摘要(getDiagBriefErr)之設定, 輸出行內字串 '(errType errCode)'; 本套件可搭配任一 w-orm-*, 故宣告 wsemi 之全部資料庫代碼集合(與 w-web-sso、w-web-perm 同一組); 巢狀錯誤鍵為 sequelize 之 original、parent 與標準之 cause
 //  與 WWebApi.mjs 之 console 診斷(getDiagBriefErr 預設設定)為不同設定, 互不影響
 export const LOG_ERR_OPT = Object.freeze({
     format: 'text',
     codes: Object.freeze(['sqlstate', 'sqlite', 'mysql', 'mssql', 'mongo', 'mongoServer', 'lmdb', 'level']),
-    nested: Object.freeze(['original', 'parent']),
+    nested: Object.freeze(['original', 'parent', 'cause']),
 })
 
 

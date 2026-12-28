@@ -23,13 +23,13 @@ A web service for APIs.
 
 | 名稱 | 參數 | 說明 |
 | --- | --- | --- |
-| WWebApi | WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser, [opt], [opt.serverPort], [opt.webName], [opt.webDescription], [opt.webLogo], [opt.subfolder], [opt.urlRedirect], [opt.logFd], [opt.logInterval], [opt.logNumKeep], [opt.isAllowTarget], [opt.proxyAllowInternal], [opt.proxyAllowList], [opt.lockExternalRows] | API伺服器 |
+| WWebApi | WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser, [opt], [opt.serverPort], [opt.webName], [opt.webDescription], [opt.webLogo], [opt.subfolder], [opt.urlRedirect], [opt.logFd], [opt.logInterval], [opt.logNumKeep], [opt.checkTimeoutMs], [opt.isAllowTarget], [opt.proxyAllowInternal], [opt.proxyAllowList], [opt.proxyMaxBytes], [opt.lockExternalRows] | API伺服器 |
 
 <!-- wpt:api:end -->
 
 ## Installation
 
-**Requirements**: Node.js `>=22.19.0` (`engines.node` in `package.json`). The proxy transport `undici` 8.x (`^8.12.3`) requires it; there is no fallback path for older Node.js versions.
+**Requirements**: Node.js `>=24` (`engines.node` in `package.json`), the version that wsemi and the other packages of this family need. With Node.js 26, use 26.15.1 or later.
 
 ### Using npm(ES6 module):
 ```alias
@@ -126,7 +126,7 @@ instWWebApi.on('error', (err) => {
 
 #### Behavior notes (w-serv-orm 1.1.11 / w-serv-hapi 1.1.6 / w-syslog 1.0.33)
 - `opt.useCheckUser`, `opt.getUserById` and `opt.useExcludeWhenNotAdmin` have been removed: `procOrm` of w-serv-orm no longer authorizes users. Passing any of them with a value other than `undefined`, `null` or `false` throws at construction.
-- The data channel exposes table reads only: `apis.select` (used by the front-end sync) is allowed for authenticated users, and every write goes through `saveApi` / `deleteApi`. Calling `apis.insert`, `apis.save` or `apis.del` directly through `/api/main` now returns `invalid func[apis.<method>]`. The sync still delivers the whole table, including `tokens` and `authConfigJson`, but since 1.1.17 only to system administrators (the user returned by your `getUserByToken` has `isAdmin: 'y'`; the package enforces this itself, in addition to your `verifyClientUser`). Everyone else who holds a valid token can only call `GET /api/getApisList?token=` (enabled APIs, public fields only: never `tokens`, `authConfigJson` or the test settings). Since 1.1.16 (see "Behavior change since 1.1.16") the connection gate of the data channel (`verifyConn`) is token authentication plus your `verifyClientUser(user, from)`, where `from` is the w-conver-hapi `apiType` (`'main'` for every data-channel call): a rejected user (or a `verifyClientUser` that throws, rejects or returns a falsy value) gets `permission denied` and nothing is executed. The execution identity (`getUserIdByToken`, the `__sysToken__` in the request body) gets the same complete check, and the `Authorization` header must use the `Bearer` scheme. The test tab's proxy refuses internal and local targets by default (`proxyAllowInternal`, `proxyAllowList`).
+- The data channel exposes table reads only: `apis.select` (used by the front-end sync) is allowed for authenticated users, and every write goes through `saveApi` / `deleteApi`. Calling `apis.insert`, `apis.save` or `apis.del` directly through `/api/main` now returns `can not find function`. The sync still delivers the whole table, including `tokens` and `authConfigJson`, but since 1.1.17 only to system administrators (the user returned by your `getUserByToken` has `isAdmin: 'y'`; the package enforces this itself, in addition to your `verifyClientUser`). Everyone else who holds a valid token can only call `GET /api/getApisList?token=` (enabled APIs, public fields only: never `tokens`, `authConfigJson` or the test settings). Since 1.1.16 (see "Behavior change since 1.1.16") the connection gate of the data channel (`verifyConn`) is token authentication plus your `verifyClientUser(user, from)`, where `from` is the w-conver-hapi `apiType` (`'main'` for every data-channel call): a rejected user (or a `verifyClientUser` that throws, rejects or returns a falsy value) gets `permission denied` and nothing is executed. The execution identity (`getUserIdByToken`, the `__sysToken__` in the request body) gets the same complete check, and the `Authorization` header must use the `Bearer` scheme. The test tab's proxy refuses internal and local targets by default (`proxyAllowInternal`, `proxyAllowList`).
 - `/syncAndReplaceTabs` checks every row before it writes anything: a missing, empty or non-string `srcKey`, or a `srcKey` with HTML markup, longer than 1978 bytes in UTF-8, or repeated in the same batch rejects the whole batch with `errRowInvalid`; a row that carries an `id` (any value, even together with a valid `srcKey`) rejects the whole batch with `idNotAllowed`; existing data stays untouched. The endpoint is a `srcKey`-based differential sync (see "Breaking change since 1.1.15" and "Upgrading from 1.1.13 and earlier"); there is no compatibility for callers that still send `id` instead of `srcKey`, and no `delAll`, so locally owned fields of keyed rows are never cleared. A `srcKey` is a plain string key: values that start with `base64:` are decoded before use (as for every field), so a key that literally starts with `base64:` (for example an old `id` of that form being migrated) must itself be sent base64-encoded with the `base64:` prefix.
 - `id` values are generated by the system. Since w-serv-orm 1.1.11 a numeric id is stored as its string form; this no longer matters for the import, because an `id` sent by the caller is rejected (`idNotAllowed`) and a numeric `srcKey` is rejected (`errRowInvalid`, a `srcKey` must be a string).
 - Database failures are returned as language keys (`saveWriteFail` for writes, `getDataError` for reads) instead of the ORM's English text; the log records only the error class and code of that text (see「伺服器日誌」below).
@@ -137,7 +137,7 @@ instWWebApi.on('error', (err) => {
 - The published bundle (`main`) locates its statistics worker at first use (from the package's `server/` folder), so the package must be installed with its `server/` folder, as npm does by default.
 
 ## 用法
-最小範例:於自己的專案根目錄存成 `.mjs` 並以 Node.js(`>=22.19.0`)執行。需另安裝資料庫轉接器 `npm i w-orm-lmdb`;前端檔由 `./node_modules/w-web-api/dist` 供應,故須在專案根目錄執行。固定之示範權杖只供本機試跑,勿用於他人連得到的環境。全部選項見上方 Installation 之範例與 JSDoc。
+最小範例:於自己的專案根目錄存成 `.mjs` 並以 Node.js(`>=24`)執行。需另安裝資料庫轉接器 `npm i w-orm-lmdb`;前端檔由 `./node_modules/w-web-api/dist` 供應,故須在專案根目錄執行。固定之示範權杖只供本機試跑,勿用於他人連得到的環境。全部選項見上方 Installation 之範例與 JSDoc。
 
 ```js
 import WOrm from 'w-orm-lmdb/src/WOrmLmdb.mjs'
@@ -183,18 +183,65 @@ console.log(getDiagShape(r), getDiagShape(r.msg))
 
 **遮罩規則**：後端與資料庫之錯誤原文（`message`、堆疊、失敗字串）不寫，只寫錯誤類別與代碼之摘要（如 `(Error ENOENT)`、字串拒絕值為 `(string)`）；權杖經 wsemi `maskDiagToken`（前後各至多 4 字加長度）；資料值只寫欄位名、筆數或形狀（如 `(string)`）；轉址訊息中之網址只留 `origin` 與路徑（`maskDiagHttpUrl` 之 `keepPath`，不含帳密與 query）；來自請求端之字串（如標頭名）單行化（連續空白併為一個）並限 256 字，超過者保留前 256 字再接 `...`。
 
-**殘餘風險**：kpFunExt 或 API 路由以**字串** reject 時，該字串若以英數字起頭、其餘只含英數字、空白與 `_ . : - [ ]`、不以空白結尾且不超過 128 字，會當成語系鍵照記於 `err`。您的擴充函數與注入函數請以語系鍵或 `Error` 回報失敗，勿以資料值當 reject 字串。
+**殘餘風險**：您的注入函數以**字串** reject 時，該字串若以英數字起頭、其餘只含英數字、空白與 `_ . : - [ ]`、不以空白結尾且不超過 128 字，連線檢查（`verifyConn`）等處會當成語系鍵照記於 `err`；kpFunExt 與 API 路由之對外錯誤則只認語系檔內之鍵，其餘只記摘要。您的擴充函數與注入函數請以語系鍵或 `Error` 回報失敗，勿以資料值當 reject 字串。
 
 **保留期**：
 
 | 選項 | 說明 |
 |---|---|
-| `opt.logInterval` | 分檔週期：`'hr'`（預設，每小時一檔 `YYYY-MM-DDTHH.log`）或 `'day'`（每日一檔 `YYYY-MM-DD.log`）；其他非空字串視同 `'day'`。 |
-| `opt.logNumKeep` | 保留之日誌檔數上限（正整數），超出者自最舊刪除。未給（含 `null`、空字串）時 `'hr'` 為 8760 檔（365×24）、`'day'` 為 365 檔，即約一年；給了而非正整數者於建構時拋錯。 |
+| `opt.logInterval` | 分檔週期：`'hr'`（預設，每小時一檔 `YYYY-MM-DDTHH.log`）或 `'day'`（每日一檔 `YYYY-MM-DD.log`）；其他值取預設 `'hr'`。 |
+| `opt.logNumKeep` | 保留之日誌檔數上限（1 至 1000000000 之整數，可為數字字串），超出者自最舊刪除。未給（含 `null`、空字串）時 `'hr'` 為 8760 檔（365×24）、`'day'` 為 365 檔，即約一年；給了而無效者於建構時拋 `invalid opt.logNumKeep: must be an integer from 1 to 1000000000`。 |
 
 清理於啟動後與其後每小時執行一次，只刪上述命名格式之檔（依目前之分檔週期），資料夾內其他檔案（含另一週期格式之舊檔）不動。例：`{ logInterval: 'day', logNumKeep: 90 }` 約保留 90 天。統計資訊頁讀同一資料夾，縮短保留期即縮短可統計之期間。
 
 ## Upgrade Notes
+
+### Breaking changes since 1.1.135：檢查函數只認 `true` 並有時限；無效設定於啟動時拒絕；代發請求加上限；外部匯入先驗呼叫者
+
+設計紀錄見 `spec/設計要點與取捨.md` ADR-065。
+
+**須檢查您的部署程式者**：
+
+- **`verifyClientUser`、`verifyAppUser`、`opt.isAllowTarget` 只有恰為 `true` 才通過**（可為解析成 `true` 之 Promise）。原本前兩者對 `1`、`'y'`、物件等 truthy 值亦通過，`opt.isAllowTarget` 則是除 `false` 以外一律放行（含忘了 `return`）；自此拒絕，並於後端日誌記一筆警告（`inject-<函數名>-fail`，`reason` 為 `notBoolean`，只記型別、不記內容）。*作法*：讓三者回傳布林值，例如把 `return user.level` 改為 `return user.level >= 3`；升版後在日誌找 `notBoolean`。
+- **`opt.isAllowTarget` 給了而不是函數者，建構即拋** `invalid opt.isAllowTarget: must be a function`（原視同未給，等於沒有檢查）。`undefined` 與 `null` 為未給。
+- **四個檢查函數有時限**：`getUserByToken`、`verifyClientUser`、`verifyAppUser`、`opt.isAllowTarget` 每次呼叫超過 `opt.checkTimeoutMs`（預設 10000 毫秒）視同不通過，並記 `reason: 'timeout'`；後台之資料通道依序呼叫 `getUserByToken` 與 `verifyClientUser`，兩者合計亦以此值為限。*作法*：您的身分服務常態須更久者，調高該選項。
+- **`opt.logInterval` 只認 `'hr'` 與 `'day'`**，其他值取預設 `'hr'`（原本其他非空字串視同 `'day'`）。*作法*：要每日一檔者確認值恰為 `'day'`。
+- **Node.js 須 24 以上**（`engines.node` 由 `>=22.19.0` 改為 `>=24`）。用 26 者請裝 26.15.1 以上。
+- **設定物件（`opt`）須為一般物件**：以類別建立之物件於建構時拋 `invalid opt: must be a readable object`。
+- **`opt.logNumKeep` 無效時之訊息**改為 `invalid opt.logNumKeep: must be an integer from 1 to 1000000000`，不含所給之值；大於 1000000000 者亦拒絕。
+
+**外部應用系統（`POST /syncAndReplaceTabs`）**：
+
+- **收取請求本體之前即驗證呼叫者**，處理函數內再驗一次。回覆之狀態碼與內容不變，但未通過者之本體不收取，伺服器回覆後即關閉連線：仍在傳送很大本體之呼叫端，可能只看到連線中斷（`ECONNRESET`）而看不到回覆。*作法*：推送以連線中斷收場時，先查 token 是否有效與是否為系統管理者。通過之請求，`getUserByToken` 與 `verifyAppUser` 各被呼叫兩次。
+- **先驗呼叫者，再驗 `keyTable`**：token 與 `keyTable` 皆無效者，回 token 之錯誤鍵（原回 `errKeyTableInvalid`）。
+- **請求本體不是有效 JSON 者**，HTTP 400 之回覆內容改為 `{ "err": "bad request", "code": "badRequest" }`（w-serv-hapi 之統一格式；原為 `{ "statusCode", "error", "message" }`）。*作法*：讀取原欄位之呼叫端改讀 HTTP 狀態碼、`err` 或 `code`。
+- **`provideTabs` 加時限**：整個請求預設 300000 毫秒，逾時以 `Request failed: TimeoutError` reject；此時匯入可能已在伺服器端完成，再送一次即可（依 `srcKey` 差異同步，不會重複新增）。*作法*：資料量很大或網路很慢者，以第 5 個參數給 `{ timeoutMs }`。
+
+**測試分頁之代發請求（`proxyRequest`）**：前端畫面送出者不受影響；自行直接呼叫資料通道者須留意——
+
+| 情形 | 原本 | 自此 |
+|---|---|---|
+| `timeout` 大於 300000 毫秒 | 照用 | 拒絕：`errReqTimeoutTooLong` |
+| `timeout` 無效（小於 1、非整數、非數字） | 視值而異 | 取預設 30000 |
+| `method` 給了而不是合法之 HTTP 方法名（含空字串、含空白或非英數符號者） | 當成 `GET` 送出 | 拒絕：`errReqMethodInvalid` |
+| `headers`、`query` 之值不是文字、有限數字或布林值 | 轉成 `[object Object]` 等文字送出 | 拒絕：`errReqParamInvalid` |
+| 回應本體超過 `opt.proxyMaxBytes`（解壓縮後計，預設 50 MiB） | 全部收下 | 停止接收：`errProxyResponseTooLarge` |
+
+**錯誤回覆與日誌**：
+
+- **路由與後台函數之非預期錯誤一律回 `anUnexpectedErrorOccurred`**，不再把錯誤原文交給呼叫端；後端日誌記該筆之事件與錯誤摘要（類別與代碼）。既有之錯誤鍵照原樣回覆。
+- 資料通道直接呼叫資料表之寫入（`apis.insert` 等，本來就未開放）之回覆文字改為 `can not find function`（w-serv-webdata 升版）。
+- 日誌新增：`boot-genEntry`（啟動時產生首頁檔失敗；服務照常）、`WServHapiServer-init-error`（伺服器初始化失敗）、`inject-isAllowTarget-fail`、`proxyRequest-response`（代發之回應本體超過上限）。`proxyRequest-target` 之 `reason` 對 `isAllowTarget` 分為 `isAllowTarget`（回 `false`）、`isAllowTargetNotBoolean`、`isAllowTargetTimeout`、`isAllowTargetError`。後台連線之兩個檢查函數合計逾時者，記 `verifyConn` 之錯誤 `verifyConnTimeout`。
+- 統計資訊之日誌掃描超過 10 分鐘未完成者結束並回報失敗，下一次請求可重新開始。
+
+**新選項**：
+
+| 選項 | 預設 | 說明 |
+|---|---|---|
+| `opt.checkTimeoutMs` | `10000` | 四個檢查函數每次呼叫之時限（毫秒），亦為資料通道之 `getUserByToken` 與 `verifyClientUser` 合計之時限；1 至 2147483647 之整數（數字字串亦可），無效取預設 |
+| `opt.proxyMaxBytes` | `52428800` | 代發請求之回應本體上限（位元組，解壓縮後計），1 至 4294967295 之整數；給了而無效者建構即拋 |
+
+**畫面**：API 工作區之左側清單，於視窗變窄而浮在內容上之後，視窗變寬即恢復並排；清單拖得很寬時不再於重新展開後蓋住內容。
 
 ### Behavior change since 1.1.118：伺服器日誌改依共用遮罩規則寫入（影響日誌檔；console 僅權杖遮罩之格式字元一處）
 
@@ -321,7 +368,7 @@ let verifyClientUser = (user, from) => {
 **行為變更**——測試分頁之代發請求（資料通道函數 `proxyRequest`，由後端代打目標 API）原本**不限制目標**（只有您自行傳入 `opt.isAllowTarget` 才檢查），任何通過連線閘之使用者可令後端連到本機服務、內網主機或雲端中繼資料位址（伺服端請求偽造，SSRF）。本版起**預設拒絕**：
 - **拒絕之目標**（依**實際解析後之 IP** 判斷，凡非全域單播位址一律拒絕）：loopback（`127.0.0.0/8`、`::1`，含 `localhost` 與 `*.localhost` 名稱）、私有網段（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`fc00::/7`）、鏈路本地（`169.254.0.0/16`〔含雲端中繼資料 `169.254.169.254`〕、`fe80::/10`）、CGNAT（`100.64.0.0/10`）、未指定位址（`0.0.0.0`、`::`）、保留／文件／多播位址，以及 IPv4 映射或內嵌之 IPv6（`::ffff:127.0.0.1`；NAT64、6to4 依其內嵌之 IPv4 判斷）。IP 之縮寫與其他寫法（`127.1`、`2130706433`、`0x7f.0.0.1`）依網址正規化後之位址判斷。
 - **判斷時機**：IP 字面值於連線前檢查；主機名於**連線當下**解析並檢查**全部**解析結果（任一位址不被允許即整次拒絕），連線所用之位址即檢查過之位址（不二次解析，防「檢查後才解析到別的位址」之 DNS rebinding）；**轉址每一跳皆檢查**（轉址到內網一樣被拒）。
-- **被拒時**回固定錯誤鍵 `errReqTargetNotAllowed`（不回顯目標位址與憑證），並記 srLog：event `proxyRequest-target`、`reason` 為 `internalAddress`（IP 字面值）／`internalName`（`localhost` 名稱）／`resolvedInternal`（主機名解析到內網）／`isAllowTarget`（您傳入之 `isAllowTarget` 於首跳回 `false`；轉址跳之 `isAllowTarget` 拒絕沿用原事件 `proxyRequest-redirect`）、`hop` 為第幾個目標（0 為首跳）；log 不含網址與位址。
+- **被拒時**回固定錯誤鍵 `errReqTargetNotAllowed`（不回顯目標位址與憑證），並記 srLog：event `proxyRequest-target`、`reason` 為 `internalAddress`（IP 字面值）／`internalName`（`localhost` 名稱）／`resolvedInternal`（主機名解析到內網）／`isAllowTarget`（您傳入之 `isAllowTarget` 於首跳回 `false`；未得出結果者為 `isAllowTargetNotBoolean`／`isAllowTargetTimeout`／`isAllowTargetError`；轉址跳之 `isAllowTarget` 拒絕沿用原事件 `proxyRequest-redirect`，同帶此 `reason`）、`hop` 為第幾個目標（0 為首跳）；log 不含網址與位址。
 - **設定**（於 `WWebApi` 之 `opt`；參考部署由 `settings.json` 之同名鍵經 `srv.mjs` 轉入）：
   - `proxyAllowInternal`：`'n'`（預設）或 `'y'`（亦接受布林）——**整體開關**，`'y'` 關閉此內建拒絕（僅限部署於可信任網路、代發目標皆可信者）。
   - `proxyAllowList`：陣列，**調整放行範圍**。項為 IP（`'127.0.0.1'`）、CIDR（`'10.0.0.0/8'`、`'fd00::/8'`）或主機名（`'api.internal'`，不分大小寫，不含 port 與萬用字元）。IP／CIDR 涵蓋之位址不受拒絕（IPv4 映射之 IPv6 亦以其 IPv4 比對）；**主機名所列之主機，其解析結果不受拒絕（含解析到內網），故只列可信之主機名**；`localhost` 名稱須列 `localhost` 本身（列 `127.0.0.1` 不涵蓋名稱）。公開位址不受清單影響。
@@ -339,7 +386,7 @@ let opt = {
 ### Behavior change since 1.1.16：資料通道之執行身分（`__sysToken__`）與連線閘同等完整驗證；`Authorization` 須為 `Bearer` 方案
 
 **行為變更**：
-- **執行身分**：資料通道每個請求帶兩個 token——`Authorization` 標頭（連線閘驗，見下節）與請求本體之 `__sysToken__`（函數執行前以它反查使用者 id）。兩者可為不同值；框架（w-serv-webdata）不比對，w-serv-orm 自 1.1.10 起也不做使用者檢查，故「反查使用者」即驗證身分之步驟，屬本套件之責。本版起對本體 token 做**與連線閘同等完整之驗證**：token 認證（查得使用者且 `id`／`email`／`name`／`isAdmin` 齊備）＋ `verifyClientUser(user, 'main')`。不通過 → **函數不執行**（ORM 零操作、零寫入），回應為固定鍵 `errUserIdMissing`（不分原因、不回顯 token 與使用者資料），srLog event `getUserIdByToken` 記認證或授權之原因鍵（`errUserNotFound`／`errUser…Missing`／`errUserNoPermission`）。兩個 token 皆有效而不同者，以**本體 token 之使用者**執行（寫入之 `userIdUpdate` 為其 id）。修正前只取外部 `getUserByToken` 之 id，標頭為放行者、本體為被 `verifyClientUser` 拒絕者時函數照常執行且以被拒者之身分寫入。
+- **執行身分**：資料通道每個請求帶兩個 token——`Authorization` 標頭（連線閘驗，見下節）與請求本體之 `__sysToken__`（函數執行前以它反查使用者 id）。兩者可為不同值；框架（w-serv-webdata）不比對，w-serv-orm 自 1.1.10 起也不做使用者檢查，故「反查使用者」即驗證身分之步驟，屬本套件之責。本版起對本體 token 做**與連線閘同等完整之驗證**：token 認證（查得使用者且 `id`／`email`／`name`／`isAdmin` 齊備）＋ `verifyClientUser(user, 'main')`。不通過 → **函數不執行**（ORM 零操作、零寫入），回應為固定鍵 `errUserIdMissing`（不分原因、不回顯 token 與使用者資料），srLog event `getUserIdByToken` 記認證或授權之原因鍵（`errUserNotFound`／`errUser…Missing`／`errUserNoPermission`）。兩個 token 皆有效而不同者，以**本體 token 之使用者**執行（寫入之 `userIdUpdate` 為其 id）。修正前只取外部 `getUserByToken` 之 id，標頭為放行者、本體為被 `verifyClientUser` 拒絕者時函數照常執行且以被拒者之身分寫入。反查與驗證兩步合計超過 `opt.checkTimeoutMs` 者，由框架回 `permission denied`（同樣不執行函數）。
 - **`verifyClientUser` 之呼叫次數**：資料通道之每個函數呼叫，您的 `verifyClientUser` 被呼叫**兩次**（標頭 token 一次、本體 token 一次，`from` 皆 `'main'`；正常使用時兩者為同一使用者）；未通過認證者（查無、欄位不齊）不呼叫。請保持輕量，勿每次呼叫外部服務（可自行快取）。`getUserByToken` 之呼叫次數不變（本來即兩次）。
 - `[sys:polling]`（前端輪詢）由 w-serv-broadcast 之輪詢層於資料通道執行之前同步回應：`getUserIdByToken` 對它仍會被呼叫（`verifyClientUser` 仍為兩次），但其結果不影響輪詢之回應，故輪詢之身分只由連線閘把關；此為框架層行為，非本套件函數。
 - **`Authorization` 須為 `Bearer` 方案**（方案名不分大小寫，與憑證之間一個以上空白）：原連線閘不驗方案，直接刪去標頭前 7 個字元當 token，`Basic  <token>`、`Token  <token>` 等亦能通過；本版起方案不符、缺方案或缺憑證者視同未帶 token（`permission denied`，不呼叫 `verifyClientUser`）。本套件之前端一律送 `Bearer`；自行直打資料通道之外部呼叫者須改用 `Authorization: Bearer <token>`。
@@ -349,7 +396,7 @@ let opt = {
 **行為變更**——資料通道（`/api/main`：前端畫面載入、同步與操作所走之連線，含 `getWebInfor`、`getApisList`、`saveApi`、`deleteApi`、`proxyRequest`、`getStaEvent`、表 `select` 與系統函數 `[sys:*]`；以及 w-conver-hapi 之上傳／下載路由）之連線閘，原本只做 token 認證（`getUserByToken` 查得使用者，且 `id`／`email`／`name`／`isAdmin` 齊備），**不呼叫**您傳入的 `verifyClientUser`；本版起連線閘＝**token 認證＋`verifyClientUser(user, from)`**。未通過者整次連線被拒（w-conver-hapi 回 `permission denied`；函數不執行、ORM 零操作、零寫入），並記 srLog（event `verifyConn`、含 `apiType`；授權未通過記 `err: 'errUserNoPermission'`，認證失敗依原因記 `errTokenNoPermission`／`errUserNotFound`／`errUser…Missing`；不含 token 與使用者資料）。認證在前、授權在後：未通過認證者不呼叫您的函數。
 - **`from` 是入口名**（w-conver-hapi 之 `apiType`）：資料通道之函數呼叫一律 `'main'`；w-conver-hapi 另有 `'upload-controller'`、`'upload-slice'`、`'download-get-filename'`、`'download-get-file'`、`'download'` 五條（本套件未註冊上傳／下載監聽，請求即使通過連線閘亦不受理，但連線閘仍先經 `verifyClientUser`）。登入檢查 `GET /api/getUserByToken` 之 `from` 仍為 `'getUserByToken'`；外部應用 `POST /syncAndReplaceTabs` 仍走 `verifyAppUser`（`from` 為 `'syncAndReplaceTabs'`）；前端靜態檔仍為公開。以上皆不變。
 - **影響**：使用者原本只要通過登入檢查（`from` 為 `'getUserByToken'`）即可連資料通道；現在**每個**資料通道請求還要通過 `verifyClientUser(user, 'main')`。若您的 `verifyClientUser` 不看 `from`（如參考部署之 `return user.isAdmin === 'y'`），**持續被它放行之使用者的正常操作不變**（它本來就拒絕、但過去因資料通道不呼叫它而仍能直打資料通道者，例如 `isAdmin` 為 `'n'` 卻持有效 token，自此被拒——這正是本變更的目的）；若它只接受 `'getUserByToken'`、或對某些使用者在非登入入口回 `false`，這些使用者**登入成功後畫面載入與同步會被拒**，請把 `'main'` 納入。建議採預設拒絕：只放行您列舉之入口名。
-- 拋錯、reject 或回傳 falsy 值皆視同拒絕（與登入檢查相同，且不外洩拋出之內容；回傳 `1` 等 truthy 非 `true` 之值兩處皆視為通過，建議回傳布林）。通過 token 認證之每個資料通道請求（含前端輪詢與同步）都會呼叫（連線閘一次；函數執行時另對本體 token 再驗一次，見上節）；未通過認證者（無 token、未知 token、使用者欄位不齊）不會呼叫。請保持輕量，勿每次呼叫外部服務（可自行快取）。
+- 只有恰為 `true` 才通過；拋錯、reject、逾時（`opt.checkTimeoutMs`）或回傳其他值皆視同拒絕（與登入檢查相同，且不外洩拋出之內容；1.1.135 以前 `1` 等 truthy 值亦通過）。通過 token 認證之每個資料通道請求（含前端輪詢與同步）都會呼叫（連線閘一次；函數執行時另對本體 token 再驗一次，見上節）；未通過認證者（無 token、未知 token、使用者欄位不齊）不會呼叫。請保持輕量，勿每次呼叫外部服務（可自行快取）。
 - 套件仍不自訂「誰可使用」之政策，政策仍由您的 `getUserByToken`／`verifyClientUser`／`verifyAppUser` 決定；只是不再有「token 認證通過即可使用資料通道、`verifyClientUser` 對資料通道無效」之入口。
 - 範例（依 `from` 分流，其餘入口預設拒絕）：
 ```alias
@@ -419,7 +466,7 @@ let verifyClientUser = (user, from) => {
 - **連線閘**（`verifyConn`，資料通道之每個請求，含前端輪詢與同步）：`Authorization` 須為 `Bearer` 方案；token 認證（`getUserByToken` 查得使用者，且 `id`／`email`／`name`／`isAdmin` 齊備）＋您傳入之 `verifyClientUser(user, from)`＋**系統管理者**；任一不通過整次連線被拒（`permission denied`）。token 之有效性、使用者之存在與啟用狀態由您的 `getUserByToken`／`verifyClientUser` 保證（套件檢查者為其回傳之使用者物件欄位齊備、與 `verifyClientUser` 之結果、`isAdmin`；套件不另持有使用者資料）。
 - **執行身分**（`getUserIdByToken`，函數執行前以請求本體之 `__sysToken__` 反查使用者）：與連線閘同等完整（token 認證＋`verifyClientUser(user, 'main')`＋系統管理者），不通過則函數不執行；兩個 token 各自驗證，不因來源不同而放寬。
 - **系統函數**（1.1.19 起，見 Upgrade Notes）：`sysFuncsPublic` 顯式只列 `[sys:getFuncList]`（框架預設三者皆公開）；`[sys:getTableTags]` 與輪詢 `[sys:polling]` 須有效身分，輪詢須於請求本體帶有效 `__sysToken__`（與函數同一完整驗證），不帶 token 之輪詢（已發布之舊前端建置檔）被拒，使用者須重新載入頁面。
-- **資料通道只開 `select`**：表操作只放行 `apis.select`（前端同步用），所有寫入一律經 `saveApi`／`deleteApi`；`apis.insert`／`save`／`del` 直接呼叫回 `invalid func[…]`。
+- **資料通道只開 `select`**：表操作只放行 `apis.select`（前端同步用），所有寫入一律經 `saveApi`／`deleteApi`；`apis.insert`／`save`／`del` 直接呼叫回 `can not find function`。
 - **公開入口（逐一列名）**：前端靜態檔（`dist/` 建置檔，不含使用者資料）。其餘皆需 token，見下表。
 - **函數層級**：因資料通道每個函數執行前都經 `getUserIdByToken`（含系統管理者檢查），全部 `kpFunExt`、表 `select`、系統函數皆只限系統管理者，不必（也不應只）靠您的 `verifyClientUser` 把關；`verifyClientUser` 仍可再收緊（依 `from`、自有名單）。
 - **測試分頁代發請求**預設拒絕內網與本機位址（見上方 Upgrade Notes〈代發請求預設拒絕內網與本機位址〉）。
@@ -434,7 +481,7 @@ let verifyClientUser = (user, from) => {
 | `POST /syncAndReplaceTabs`（外部應用匯入） | 系統管理者等級（使用者 token 之系統管理者、應用系統 token 綁系統管理者或系統服務用途）；一般使用者與綁一般使用者之應用系統 token 被拒 | `server/WWebApi.mjs:924`（`getAndVerifyAppUser`，定義 `:563`：`getTokenUser` 欄位檢查＋`verifyAppUser(user, 'syncAndReplaceTabs')`＋`:581` `assertAdmin`）；`keyTable` 限 `apis` |
 | `/api/main`：`kpFunExt`（`getWebInfor`、`getApisList`〔整列〕、`saveApi`、`deleteApi`、`proxyRequest`、`getStaEvent`） | 系統管理者 | 連線閘 `server/WWebApi.mjs:980`（`verifyConn`）→ `:516`（`p.checkToken`）→ `:490`（`authToken`）→ `:506`（`assertAdmin`）；執行身分 `:1018`（`getUserIdByToken`）→ `authToken` |
 | `/api/main`：表 `apis.select` | 系統管理者 | 同上兩關，另 `server/getOptDataChannel.mjs:43`（`authorizeExec`：只放行非空 `userId` 之 `select`） |
-| `/api/main`：表 `apis.insert`／`save`／`del` | 無人（未開放，回 `invalid func[…]`） | `server/getOptDataChannel.mjs:58`（`methodsExec: ['select']`） |
+| `/api/main`：表 `apis.insert`／`save`／`del` | 無人（未開放，回 `can not find function`） | `server/getOptDataChannel.mjs:58`（`methodsExec: ['select']`） |
 | `/api/main`：系統函數 `[sys:getFuncList]`、`[sys:getTableTags]`、`[sys:polling]` | 系統管理者（`sysFuncsPublic` 只列 `[sys:getFuncList]`，但連線閘與執行身分先擋，實際仍須有效身分；`[sys:getTableTags]`、輪詢須有效 `__sysToken__`，不帶 token 之輪詢被拒） | 連線閘（同上）→ 函數：執行身分 `:1018`（`getUserIdByToken`）；輪詢：w-serv-webdata 之輪詢關卡（`verifyPolling`）以同一 `getUserIdByToken` 反查本體 `__sysToken__`、不帶鍵者拒絕；設定 `server/WWebApi.mjs:1083`（`sysFuncsPublic`，1.1.19 起） |
 | `/api/ulctr`、`/api/slc`、`/api/dwgfn`、`/api/dwgf`、`/api/dw`（上傳、下載；本套件未註冊監聽，不受理） | 系統管理者（連線閘先擋；通過亦不受理） | 連線閘 `server/WWebApi.mjs:980`（`from` 為各入口名） |
 

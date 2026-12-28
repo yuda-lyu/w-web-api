@@ -2,20 +2,25 @@
 //R-ORM-1：w-serv-orm 1.1.9 起移除之 useCheckUser／getUserById／useExcludeWhenNotAdmin——未給、null、false 照常；其他值於「任何副作用之前」拋 Error，
 //  訊息之單一擁有者為 w-serv-orm（以 checkOptRemoved 本身產生期望訊息，不在測試內另寫一份）。
 //R-ORM-2：serverPort 未給取 11005；有給須為 1–65535 之整數（含數字字串），否則拋 'invalid opt.serverPort'。
-//觀察「已通過檢查」之法：一律另給 logNumKeep:-1，使其後之 srLog 初始化以 'invalid logNumKeep[-1]…' 拋錯（server/srLog.mjs，先於 WSyslog 建立，無副作用）——
+//觀察「已通過檢查」之法：一律另給 logNumKeep:-1，使其後之 srLog 初始化以 'invalid opt.logNumKeep: …' 拋錯（server/srLog.mjs，先於 WSyslog 建立，無副作用）——
 //  拋的是 srLog 之錯即代表前面之檢查已放行；拋的是被測規則之錯即代表在 srLog（第一個副作用）之前就被擋下。
+//R-OPT-01（ADR-065）：isAllowTarget、proxyMaxBytes 給了而無效即拋錯；checkTimeoutMs 無效取預設（opt.debug 為 true 時另警告）；logInterval、logNumKeep 之讀取亦同一讀取器。
 //副作用斷言：給定之資料庫路徑（test/_tmp/unit-wwebapi-opt/db）不得被建立。
 import assert from 'assert'
 import fs from 'fs'
 import path from 'path'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
 import WOrm from 'w-orm-lmdb/src/WOrmLmdb.mjs'
 import checkOptRemoved from 'w-serv-orm/src/checkOptRemoved.mjs'
 import WWebApi from '../server/WWebApi.mjs'
+import { DEF_PROXY_MAX_BYTES } from '../server/procProxy.mjs'
+import { DEF_CHECK_TIMEOUT_MS } from '../server/wrapInjected.mjs'
 
 
 let FD = path.resolve('./test/_tmp/unit-wwebapi-opt')
 let URL_DB = path.join(FD, 'db')
-let MSG_SRLOG = 'invalid logNumKeep[-1], must be positive integer'
+let MSG_SRLOG = 'invalid opt.logNumKeep: must be an integer from 1 to 1000000000'
 let fnUser = async () => ({})
 let fnVerify = () => false
 
@@ -115,6 +120,119 @@ describe('unit-wwebapi-opt（WWebApi 建構期之設定檢核：R-ORM-1 三鍵 f
     it('R-PROXYTARGET-01 proxyAllowList 未給／null／[]／合法項（IP、CIDR、IPv6、主機名）→ 通過檢查（其後才由 srLog 拋錯）', function() {
         for (let v of [undefined, null, [], ['127.0.0.1'], ['10.0.0.0/8', 'fd00::/8', '::1', 'api.internal', 'LOCALHOST']]) {
             assert.strictEqual(ctorMsg({ proxyAllowList: v }), MSG_SRLOG, `proxyAllowList=${JSON.stringify(v)} 應通過檢查`)
+        }
+    })
+
+    //R-OPT-01（ADR-065）：目標檢核函數寫錯而不生效者, 等於靜默放行全部目標, 故給了而非函數即拋錯
+    it('R-OPT-01 isAllowTarget 無效（true、\'y\'、{}、[]、0、\'\'）→ 建構即拋 invalid opt.isAllowTarget（先於 srLog、未建立資料庫）；未給、undefined、null、函數 → 通過檢查', function() {
+        for (let v of [true, 'y', {}, [], 0, '']) {
+            assert.strictEqual(ctorMsg({ isAllowTarget: v }), 'invalid opt.isAllowTarget: must be a function', `isAllowTarget=${JSON.stringify(v)}`)
+        }
+        for (let v of [undefined, null, () => true, async () => true]) {
+            assert.strictEqual(ctorMsg({ isAllowTarget: v }), MSG_SRLOG, String(v))
+        }
+        assert.ok(!fs.existsSync(URL_DB), '拋錯前不得建立資料庫')
+    })
+
+    it('R-OPT-01 proxyMaxBytes 無效（0、負數、小數、\'50MB\'、超過 4294967295、true）→ 建構即拋 invalid opt.proxyMaxBytes；未給、1、4294967295、數字字串 → 通過檢查；預設為 50 MiB', function() {
+        for (let v of [0, -1, 1.5, '50MB', 4294967296, true, {}]) {
+            assert.strictEqual(ctorMsg({ proxyMaxBytes: v }), 'invalid opt.proxyMaxBytes: must be an integer from 1 to 4294967295', `proxyMaxBytes=${JSON.stringify(v)}`)
+        }
+        for (let v of [undefined, null, 1, 4294967295, '1048576']) {
+            assert.strictEqual(ctorMsg({ proxyMaxBytes: v }), MSG_SRLOG, `proxyMaxBytes=${JSON.stringify(v)}`)
+        }
+        assert.strictEqual(DEF_PROXY_MAX_BYTES, 50 * 1024 * 1024)
+    })
+
+    it('R-OPT-01 checkTimeoutMs、logInterval 無效 → 不拋錯而取預設；opt.debug 為 true 時每鍵警告一次（只含鍵名與規則，不含給入之值），未給 debug 或值有效者不警告；checkTimeoutMs 預設為 10000', function() {
+        let warnsOf = (opt) => {
+            let warns = []
+            let orig = console.warn
+            console.warn = (...args) => {
+                warns.push(args.map(String).join(' '))
+            }
+            try {
+                assert.strictEqual(ctorMsg(opt), MSG_SRLOG, JSON.stringify(opt))
+            }
+            finally {
+                console.warn = orig
+            }
+            return warns
+        }
+        for (let [key, bads, goods, rule] of [
+            ['checkTimeoutMs', [0, -1, 1.5, 'ZZ-VAL', 2 ** 31], [undefined, 1, 1500, '1500', 2 ** 31 - 1], 'an integer from 1 to 2147483647'],
+            ['logInterval', ['ZZ-VAL', 5, {}], [undefined, 'hr', 'day'], '\'hr\' or \'day\''],
+        ]) {
+            for (let v of goods) {
+                assert.deepStrictEqual(warnsOf({ [key]: v, debug: true }), [], `${key}=${String(v)}`)
+            }
+            for (let v of bads) {
+                assert.deepStrictEqual(warnsOf({ [key]: v }), [], `${key}=${String(v)}`)
+            }
+            let warns = bads.flatMap((v) => warnsOf({ [key]: v, debug: true })) //同一鍵每個行程只警告一次
+            assert.strictEqual(warns.length, 1, `${key} 應警告一次, 實得 ${JSON.stringify(warns)}`)
+            assert.ok(warns[0].includes(`opt.${key}`) && warns[0].includes(rule), warns[0])
+            assert.ok(!warns[0].includes('ZZ-VAL'), '警告不含給入之值')
+        }
+        assert.strictEqual(DEF_CHECK_TIMEOUT_MS, 10000)
+    })
+
+    //同一鍵每個行程只警告一次, 其他測試檔亦會用到這三鍵, 故以新行程驗
+    it('R-OPT-01 webName、webDescription、kpLangExt 無效 → 取預設；opt.debug 為 true 時各警告一次（經 opt.funLog），未給 debug 不警告', async function() {
+        let code = `
+            let WWebApi = (await import('./server/WWebApi.mjs')).default
+            let WOrm = (await import('w-orm-lmdb/src/WOrmLmdb.mjs')).default
+            let run = (debug) => {
+                let msgs = []
+                let msg = ''
+                try {
+                    WWebApi(WOrm, ${JSON.stringify(URL_DB)}, 'wapis', async () => ({}), () => false, () => false, { webName: 5, webDescription: 'x', kpLangExt: [], debug, funLog: (s) => msgs.push(String(s)), logNumKeep: -1 })
+                }
+                catch (err) {
+                    msg = err.message
+                }
+                return { msg, msgs }
+            }
+            console.log(JSON.stringify([run(undefined), run(true)]))
+        `
+        let r = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { cwd: process.cwd(), windowsHide: true, timeout: 60000 })
+        let [off, on] = JSON.parse(r.stdout.trim().split('\n').pop())
+        assert.deepStrictEqual(off, { msg: MSG_SRLOG, msgs: [] })
+        assert.strictEqual(on.msg, MSG_SRLOG)
+        assert.deepStrictEqual(on.msgs.toSorted(), ['kpLangExt', 'webDescription', 'webName'].map((k) => `[w-web-api] invalid opt.${k}: must be a non-empty object, using the default`))
+    })
+
+    //同一鍵每個行程只警告一次, 故上一案只看得到第一個無效值; 本案各以新行程驗一個值, 並釘住警告全文(含套件名、規則與實際採用之預設值)
+    it('R-OPT-01 checkTimeoutMs 之各無效值（0、-1、1.5、2147483648、非數字）與 logInterval 之無效值：各於新行程皆警告並取預設', async function() {
+        let run = async (opt) => {
+            let code = `
+                let warns = []
+                console.warn = (...args) => warns.push(args.join(' '))
+                let WWebApi = (await import('./server/WWebApi.mjs')).default
+                let WOrm = (await import('w-orm-lmdb/src/WOrmLmdb.mjs')).default
+                let msg = ''
+                try {
+                    WWebApi(WOrm, ${JSON.stringify(URL_DB)}, 'wapis', async () => ({}), () => false, () => false, { ${opt}, debug: true, logNumKeep: -1 })
+                }
+                catch (err) {
+                    msg = err.message
+                }
+                console.log(JSON.stringify({ msg, warns }))
+            `
+            let r = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { cwd: process.cwd(), windowsHide: true, timeout: 60000 })
+            return JSON.parse(r.stdout.trim().split('\n').pop())
+        }
+        let warnTimeout = '[w-web-api] invalid opt.checkTimeoutMs: must be an integer from 1 to 2147483647, using default 10000'
+        let cases = [
+            ...['0', '-1', '1.5', '2147483648', '\'x\''].map((v) => [`checkTimeoutMs: ${v}`, [warnTimeout]]),
+            ['checkTimeoutMs: 1', []],
+            ['checkTimeoutMs: 2147483647', []],
+            ['logInterval: \'x\'', ['[w-web-api] invalid opt.logInterval: must be \'hr\' or \'day\', using default \'hr\'']],
+        ]
+        for (let i = 0; i < cases.length; i += 4) { //至多 4 個行程同時
+            await Promise.all(cases.slice(i, i + 4).map(async ([opt, warns]) => {
+                assert.deepStrictEqual(await run(opt), { msg: MSG_SRLOG, warns }, opt)
+            }))
         }
     })
 

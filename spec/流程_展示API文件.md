@@ -120,6 +120,51 @@
     - 雙語：eng / cht 各一輪。
     - 清理：純互動；起跑前還原 base seed。
 
+- **E2E-026**
+  - title: 視窗縮窄後抽屜收合、拉寬後恢復並排
+  - kind: 正常
+  - description: 視窗寬度不足時，左側之 API 清單自動收合，讓文件內容使用整個寬度；把視窗拉寬後，清單自動展開並排在文件左側，不遮住內容。
+  - flow:
+    - 測試資料：base seed。
+    - 操作：以 1440 寬載入 → 視窗縮為 640 寬 → 視窗拉回 1440 寬。
+    - 驗證：
+      1. 語意：縮窄後抽屜滑出工作區、左上出現展開鈕。
+      2. 語意：拉寬後抽屜可見，分頁列位於抽屜右緣之右且未被遮住（並排）。
+      3. 視覺：不另設標準圖（並排態同 E2E-001、收合態同 E2E-009）。
+    - 雙語：eng / cht 各一輪。
+    - 清理：純互動；起跑前還原 base seed。
+    - 備註：視窗縮放為瀏覽器外框之操作，頁面內無點擊目標，以設定視窗尺寸模擬。
+
+- **E2E-027**
+  - title: 窄視窗手動展開之抽屜於拉寬後改回並排
+  - kind: 正常
+  - description: 視窗較窄時點左上之展開鈕，API 清單會浮在文件上方；把視窗拉寬後，清單改回與文件並排，不再遮住內容。
+  - flow:
+    - 測試資料：base seed。
+    - 操作：以 1440 寬載入 → 視窗縮為 640 寬 → 點左上展開鈕 → 視窗拉回 1440 寬。
+    - 驗證：
+      1. 語意：點展開鈕後抽屜可見並蓋在內容上（浮動）。
+      2. 語意：拉寬後抽屜與內容並排，分頁列未被遮住。
+      3. 視覺：不另設標準圖（終態同 E2E-001）。
+    - 雙語：eng / cht 各一輪。
+    - 清理：純互動；起跑前還原 base seed。
+    - 備註：改前拉寬後抽屜仍停在浮動，蓋住內容左側（未給 `autoSwitchToFix`）；ADR-065。
+
+- **E2E-028**
+  - title: 抽屜拖到最寬後收合再展開仍為並排
+  - kind: 正常
+  - description: 拖曳 API 清單右側之分隔線可調整清單寬度；拖到最寬後，收合再展開，清單仍與文件並排，不遮住內容。
+  - flow:
+    - 測試資料：base seed。
+    - 操作：以 1440 寬載入 → 拖曳抽屜右緣之分隔線至最寬（700）→ 點收合鈕 → 點展開鈕。
+    - 驗證：
+      1. 語意：拖曳後抽屜寬為上限 700，抽屜與內容並排。
+      2. 語意：收合再展開後仍為並排，分頁列未被遮住。
+      3. 視覺：不另設標準圖（本案只驗並排與否）。
+    - 雙語：eng / cht 各一輪。
+    - 清理：純互動；起跑前還原 base seed。
+    - 備註：改前之切換門檻為「抽屜寬 × 2.3」，拖到最寬時高於 1440，再展開即成浮動；現為「抽屜寬 + 416」。ADR-065。
+
 ## 執行流程
 
 ```
@@ -207,7 +252,7 @@
 - **契約**：
   - token='sys' 僅開發模式捷徑；正式須真實 token 且 isAdmin==='y'。
   - 前端不主動輪詢，資料由後端 syncData 推送驅動重渲染。
-  - 資料通道只開放表讀取：前端同步所用之 `apis.select` 只放行已認證者（userId 非空），表寫入（`apis.insert`／`save`／`del`）不綁定、直打回 `invalid func[apis.<方法>]`；寫入一律經 kpFunExt 之 `saveApi`／`deleteApi`（R-DC-1，ADR-038）。同步把整表（含 `tokens`／`authConfigJson`）給通過驗證的**系統管理者**（`getUserByToken` 所回 `isAdmin` 為 `'y'`；套件自行強制，部署方之 `verifyClientUser` 先被呼叫、可再收緊，2026-10-24，ADR-051、R-ADMINONLY-01）；一般使用者經資料通道一律 `permission denied`，其唯一入口為 `GET /api/getApisList?token=`（啟用中 API 之公開欄位，不含憑證；R-PUBLICAPIS-01）。**資料通道之連線閘（`verifyConn`）＝token 認證＋部署方 `verifyClientUser(user, apiType)`（apiType 為 w-converhp 之入口名，資料通道之函數呼叫為 `'main'`；2026-10-23，ADR-048、R-CONNGATE-01，跨套件規格 `C:\opensrcOper\dspec\w-web呼叫者身分驗證.md` 規則 3）**：被部署方拒絕者（鉤子回 falsy、拋錯或 reject）不論呼叫 kpFunExt、`apis.select` 或系統函數皆在傳輸層回 `permission denied`，函數不執行、零寫入；拒絕記 srLog（`verifyConn`，`err: 'errUserNoPermission'`，含 `apiType`，不含 token 與使用者資料）。**執行身分（C3，2026-10-23，ADR-050、R-EXECID-01）**：函數執行前 w-serv-webdata 以請求本體之 `__sysToken__`（可與標頭 token 不同）呼叫 `getUserIdByToken`，本套件對它做與連線閘同等完整之驗證（token 認證＋`verifyClientUser(user, 'main')`，共用 `authToken`），不通過則函數不執行、回固定鍵 `errUserIdMissing`、srLog `getUserIdByToken` 記原因鍵；兩 token 皆有效而不同者以本體 token 之使用者執行。`Authorization` 須為 `Bearer` 方案（方案名不分大小寫），不符視同未帶 token（ADR-050）。
+  - 資料通道只開放表讀取：前端同步所用之 `apis.select` 只放行已認證者（userId 非空），表寫入（`apis.insert`／`save`／`del`）不綁定、直打回 `can not find function`；寫入一律經 kpFunExt 之 `saveApi`／`deleteApi`（R-DC-1，ADR-038）。同步把整表（含 `tokens`／`authConfigJson`）給通過驗證的**系統管理者**（`getUserByToken` 所回 `isAdmin` 為 `'y'`；套件自行強制，部署方之 `verifyClientUser` 先被呼叫、可再收緊，2026-10-24，ADR-051、R-ADMINONLY-01）；一般使用者經資料通道一律 `permission denied`，其唯一入口為 `GET /api/getApisList?token=`（啟用中 API 之公開欄位，不含憑證；R-PUBLICAPIS-01）。**資料通道之連線閘（`verifyConn`）＝token 認證＋部署方 `verifyClientUser(user, apiType)`（apiType 為 w-converhp 之入口名，資料通道之函數呼叫為 `'main'`；2026-10-23，ADR-048、R-CONNGATE-01，跨套件規格〈w-web呼叫者身分驗證〉規則 3）**：被部署方拒絕者（鉤子回 falsy、拋錯或 reject）不論呼叫 kpFunExt、`apis.select` 或系統函數皆在傳輸層回 `permission denied`，函數不執行、零寫入；拒絕記 srLog（`verifyConn`，`err: 'errUserNoPermission'`，含 `apiType`，不含 token 與使用者資料）。**執行身分（C3，2026-10-23，ADR-050、R-EXECID-01）**：函數執行前 w-serv-webdata 以請求本體之 `__sysToken__`（可與標頭 token 不同）呼叫 `getUserIdByToken`，本套件對它做與連線閘同等完整之驗證（token 認證＋`verifyClientUser(user, 'main')`，共用 `authToken`），不通過則函數不執行、回固定鍵 `errUserIdMissing`、srLog `getUserIdByToken` 記原因鍵；兩 token 皆有效而不同者以本體 token 之使用者執行。`Authorization` 須為 `Bearer` 方案（方案名不分大小寫），不符視同未帶 token（ADR-050）。
   - 語系切換經 setLang 廣播 forceUpdate，全頁即時重渲染。
   - docs 請求區之 cURL `-X` 動詞經 `src/plugins/mShare.mjs` 之 `methodToHttpVerb` 轉換：資料層 `del` 顯示為 `DELETE`（`DEL` 非 HTTP 動詞，複製貼上即可執行；與測試分頁送出路徑共用同一函式，ADR-030）。樹之 method badge 仍顯示 `DEL`（視覺慣例）。
   - 左樹根節點標籤由語系鍵 `treeRootAll`（eng「All」／cht「全部」）於 template 取值，非烤進樹資料，語系就地切換即時更新；樹資料之根 key 為哨符 `__treeRootAll__`，不與任何 group 名稱相撞（ADR-030）。

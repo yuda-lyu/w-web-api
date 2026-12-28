@@ -61,7 +61,7 @@ describe('unit-wwebapi-lifecycle（建構失敗時釋放已建立之資源：R-R
         fs.writeFileSync(fpChild, child(pathToFileURL(fpWWebApi).href), 'utf8')
         let r = spawnSync(process.execPath, [fpChild], { cwd: FD, encoding: 'utf8', timeout: 30000 })
         let out = `${r.stdout || ''}`
-        assert.ok(out.includes('THROW kpOrm[apis] can not listen to change events'), `WWebApi 應原樣拋出 w-serv-webdata 之設定錯誤 kpOrm[apis] can not listen to change events（實得 ${out.slice(-400)}${r.stderr ? ' | stderr ' + r.stderr.slice(0, 200) : ''}）`)
+        assert.ok(out.includes('THROW invalid opt.kpOrm[apis]: must be an EventEmitter'), `WWebApi 應原樣拋出 w-serv-webdata 之設定錯誤 invalid opt.kpOrm[apis]: must be an EventEmitter（實得 ${out.slice(-400)}${r.stderr ? ' | stderr ' + r.stderr.slice(0, 200) : ''}）`)
         assert.ok(!out.includes('CONSTRUCTED'), '不應建構成功')
         assert.ok(!out.includes('STILL-ALIVE'), `拋錯後行程應自行結束，不得被本套件之資源撐住（實得 ${out.slice(0, 400)}）`)
         assert.strictEqual(r.status, 0, `子行程離開碼應為 0（實得 ${r.status}）`)

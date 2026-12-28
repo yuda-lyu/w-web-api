@@ -3,10 +3,14 @@ import { Agent, fetch } from 'undici'
 import isestr from 'wsemi/src/isestr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
+import isnum from 'wsemi/src/isnum.mjs'
 import maskDiagToken from 'wsemi/src/maskDiagToken.mjs'
 import maskDiagHttpUrl from 'wsemi/src/maskDiagHttpUrl.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 import { logText, logResKey } from './srLog.mjs'
+import { wrapInjected, DEF_CHECK_TIMEOUT_MS } from './wrapInjected.mjs'
 import createTargetPolicy, { createGuardedLookup, isBlockedTargetError } from './proxyTargetPolicy.mjs'
 
 
@@ -14,8 +18,8 @@ import createTargetPolicy, { createGuardedLookup, isBlockedTargetError } from '.
 //轉送即錯（Node fetch 對 transfer-encoding / keep-alive 直接拋錯）。其他標頭一律原樣轉送（標頭表為唯一真理源）。
 let ksHeaderStrip = ['host', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-connection']
 
-//標頭名合法形狀（RFC 9110 §5.6.2 token，同 undici 之檢核）：非法之名稱可能是使用者整行貼入之「Authorization: Bearer …」，記 log 前須遮罩
-let reHeaderName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
+//標頭名與方法名之合法形狀（RFC 9110 §5.6.2 token，同 undici 之檢核）：非法之標頭名可能是使用者整行貼入之「Authorization: Bearer …」，記 log 前須遮罩
+let reToken = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 
 //轉址：狀態碼（RFC 9110 §15.4）、跳數上限（同瀏覽器與 undici 預設）、方法改為 GET 時須移除之請求內容標頭（Fetch 標準 §4.4）
 let ksRedirectStatus = [301, 302, 303, 307, 308]
@@ -26,30 +30,57 @@ let ksBodyHeader = ['content-encoding', 'content-language', 'content-location', 
 //維持改造前目標端所見之值（見 proxyRequest 之逐跳補值）
 let DEFAULT_ACCEPT_ENCODING_HTTPS = 'br, gzip, deflate'
 
+//等候時間（ms；含整條轉址鏈）：未給或無效取預設，超過上限即拒（ADR-065）。上限須小於 lockSave 占位之逾時，否則請求未結束即可再送出
+let DEF_TIMEOUT_MS = 30 * 1000
+let MAX_TIMEOUT_MS = 300 * 1000
+
+//回應本體上限之預設值（解碼後之位元組數；opt.proxyMaxBytes，ADR-065）
+let DEF_PROXY_MAX_BYTES = 50 * 1024 * 1024
+
+
+//toText：標頭值與 query 值 → 字串；字串原樣，有限數字、布林與 bigint 以 String() 轉換，其餘回 null
+//（null、undefined、物件、函數、NaN 等轉字串會成為 'null'、'[object Object]' 而靜默送往目標，故不轉；ADR-065）
+function toText(v) {
+    if (typeof v === 'string') {
+        return v
+    }
+    if (Number.isFinite(v) || typeof v === 'boolean') {
+        return String(v)
+    }
+    return null
+}
+
 
 //toPairs：headers／query 之輸入 → 有序鍵值對 [[name, value], ...]。
 //接受兩種形狀：①物件（向後相容其他呼叫端；值為陣列即同鍵多值）②有序鍵值對陣列（本前端請求建構器：重複鍵各自保留）。
-//其餘 → []。值以 String() 轉字串（同改造前）。
+//其餘 → []。任一值不可轉為字串（見 toText）→ 回 null，由呼叫處拒絕整個請求。
 function toPairs(v) {
-    let pairs = []
+    let raws = []
     if (isarr(v)) {
-        for (let p of v) {
-            if (isarr(p) && isestr(p[0])) {
-                pairs.push([p[0], String(p[1])])
-            }
-        }
-        return pairs
+        raws = v.filter((p) => isarr(p) && isestr(p[0]))
     }
-    if (isobj(v)) {
+    else if (isobj(v)) {
         for (let k of Object.keys(v)) {
             let vs = isarr(v[k]) ? v[k] : [v[k]]
             for (let x of vs) {
-                pairs.push([k, String(x)])
+                raws.push([k, x])
             }
         }
     }
+    let pairs = []
+    for (let [k, x] of raws) {
+        let t = toText(x)
+        if (t === null) {
+            return null
+        }
+        pairs.push([k, t])
+    }
     return pairs
 }
+
+
+//calcProxyMaxMs：一次代發請求自開始至結束之最久時間（ms）：首跳之 isAllowTarget、整條轉址鏈之上限、上限到期前才開始之最後一次 isAllowTarget
+let calcProxyMaxMs = (checkTimeoutMs) => checkTimeoutMs * 2 + MAX_TIMEOUT_MS
 
 
 function procProxy(opt = {}) {
@@ -58,18 +89,54 @@ function procProxy(opt = {}) {
     let srLog = get(opt, 'srLog', null)
 
     //isAllowTarget：部署方之目標位址檢核函數；首跳與轉址之每一跳皆檢核，收到之網址即實際將送出者（首跳為併入 query 後之 href，轉址跳為 Location 解析後之 href）。
-    //可為同步或非同步函數（await）：回傳（或 Promise 解析為）false 即拒絕；拋錯或 reject 視同拒絕（fail-closed，鉤子拋出之內容不外洩，呼叫端只回固定 err-key）。
-    //原寫法 `isAllowTarget(url) !== false` 對非同步函數之 Promise 恆為 true 而放行，且同步拋錯以原 Error 外送（外審 sol F02、F04）
+    //可為同步或非同步函數：只有恰為（或 Promise 解析為）true 才放行；回傳其他值、拋錯、reject、逾時（checkTimeoutMs）一律拒絕（fail-closed，R-CHECK-01、ADR-065），鉤子拋出之內容不外洩，呼叫端只回固定 err-key
     let isAllowTarget = get(opt, 'isAllowTarget', null)
-    let isTargetAllowed = async (url) => {
-        if (typeof isAllowTarget !== 'function') {
-            return true
+    let checkTimeoutMs = get(opt, 'checkTimeoutMs', DEF_CHECK_TIMEOUT_MS)
+    //checkAllowTarget：放行回 ''，否則回拒絕原因——'isAllowTarget' 為部署方判定不放行（回 false），
+    //其餘為檢查本身未得出結果：'isAllowTargetNotBoolean'（回傳非布林值）、'isAllowTargetTimeout'（逾時）、'isAllowTargetError'（拋錯或 reject），細節另記 inject-isAllowTarget-fail。
+    //包裝逐次建立：原因存於該次呼叫，並行之請求互不影響
+    let checkAllowTarget = async (url) => {
+        if (!isfun(isAllowTarget)) {
+            return ''
         }
-        try {
-            return (await isAllowTarget(url)) !== false
+        let reason = 'isAllowTarget'
+        let check = wrapInjected(isAllowTarget, {
+            failValue: false,
+            onlyTrue: true,
+            timeoutMs: checkTimeoutMs,
+            onFail: (info) => {
+                reason = info.reason === 'timeout' ? 'isAllowTargetTimeout' : info.reason === 'notBoolean' ? 'isAllowTargetNotBoolean' : 'isAllowTargetError'
+                if (srLog) {
+                    srLog.warn({ event: 'inject-isAllowTarget-fail', ...info })
+                }
+            },
+        })
+        return (await check(url)) === true ? '' : reason
+    }
+
+    //maxBytes：回應本體上限（解碼後之位元組數）
+    let maxBytes = get(opt, 'maxBytes', DEF_PROXY_MAX_BYTES)
+    //readText：讀取回應本體為文字，邊讀邊計數，超過 maxBytes 即中止連線並以 'errProxyResponseTooLarge' 拋出（不先收完再判斷）。
+    //計數為內容解碼（gzip、br 等）後之位元組，即實際占用記憶體者；TextDecoder 之結果同 Response.text()（UTF-8，去 BOM）
+    let readText = async (res) => {
+        if (!res.body) {
+            return '' //HEAD、204 等無本體
         }
-        catch (err) {
-            return false
+        let decoder = new TextDecoder()
+        let text = ''
+        let n = 0
+        let reader = res.body.getReader()
+        for (;;) {
+            let { done, value } = await reader.read()
+            if (done) {
+                return text + decoder.decode()
+            }
+            n += value.byteLength
+            if (n > maxBytes) {
+                await reader.cancel()
+                throw Object.assign(new Error('response too large'), { errKey: 'errProxyResponseTooLarge' })
+            }
+            text += decoder.decode(value, { stream: true })
         }
     }
 
@@ -97,8 +164,10 @@ function procProxy(opt = {}) {
         return dispatcher
     }
     //close：釋放連線池（WWebApi.stop 呼叫）。用 destroy 立即終止進行中之請求與閒置連線，不等其逾時（呼叫端可給較長之 timeout，graceful close 會使 stop 拖到請求結束）；
-    //之後再發請求會重建連線池
+    //停止為終態：其後之請求，以及停止時仍在等候 isAllowTarget 之請求，皆不送出、不重建連線池，回 'errProxyRequestFailed'
+    let closed = false
     let close = async () => {
+        closed = true
         if (dispatcher !== null) {
             let d = dispatcher
             dispatcher = null
@@ -109,8 +178,8 @@ function procProxy(opt = {}) {
     //denyTarget：內建位址政策拒絕（帶 err-key 與原因類別，由 send 之 catch 記 srLog 後回 err-key）
     let denyTarget = (reason, hop) => Object.assign(new Error('target not allowed'), { errKey: 'errReqTargetNotAllowed', targetReason: reason, hop })
 
-    //denyRedirect：轉址鏈拒絕（帶 err-key 與本模組組成之說明 redirectDetail；說明內之網址呼叫端已遮罩），由 send 之 catch 記 srLog 後回 err-key
-    let denyRedirect = (errKey, redirectDetail) => Object.assign(new Error('redirect refused'), { errKey, redirectDetail })
+    //denyRedirect：轉址鏈拒絕（帶 err-key 與本模組組成之說明 redirectDetail；說明內之網址呼叫端已遮罩；為 isAllowTarget 之拒絕時另帶 allowReason），由 send 之 catch 記 srLog 後回 err-key
+    let denyRedirect = (errKey, redirectDetail, allowReason = '') => Object.assign(new Error('redirect refused'), { errKey, redirectDetail, allowReason })
 
     //lockSave：後端雙擊防護（依使用者占位，見 lockSave.mjs，ADR-034），由 WWebApi 建立並注入（與 procApis 共用同一 cacheSt）；
     //為 proxyRequestByUser 之必要依賴，未注入時其以 TypeError reject 而不送出（fail-closed）
@@ -126,15 +195,20 @@ function procProxy(opt = {}) {
     //- 轉址手動跟隨：每一跳重新檢核 isAllowTarget 與內建位址政策（fetch 之 redirect:'follow' 無逐跳 hook，合法首跳可 302 到不允許之位址繞過檢核）；
     //  方法／body 改寫依 Fetch 標準 §4.4（301/302 之 POST 與 303 之非 GET/HEAD 改 GET 並丟 body 與 content-* 標頭；307/308 保留）；
     //  跨來源（origin 不同）剝除 Authorization；上限 20 跳；3xx 無 Location 視為最終回應；整條鏈共用同一 timeout。
+    //- 輸入：method 未給為 GET，給了而非有效字串即拒（不當成 GET 送出）；headers／query 之值須可轉為字串（見 toText），否則拒絕整個請求；
+    //  timeout 未給或無效取 DEF_TIMEOUT_MS，超過 MAX_TIMEOUT_MS 即拒；回應本體超過 maxBytes 即中止並拒絕（ADR-065）。
     //- 目標位址政策（P1）：預設拒絕內網與本機位址（見上 targetPolicy／dispatcher 說明與 proxyTargetPolicy.mjs），連線所用之位址即檢查過之位址。
     //- 傳輸（undici 8.x，須 Node >= 22.19.0）：固定 HTTP/1.1（allowH2:false，見 dispatcher 說明）；https 之預設 Accept-Encoding 逐跳補回 'br, gzip, deflate'（見迴圈內 hopHeaders）；
     //  其餘（預設 user-agent、標頭名大小寫、轉址、回應解碼）經 7.28.0／8.12.3 並排探測無差異。
     let proxyRequest = async (inp = {}) => {
 
-        //method
-        let method = get(inp, 'method', 'GET')
-        if (!isestr(method)) {
+        //method（未給為 GET；給了而非有效字串者不當成 GET 送出，以免 DELETE 等誤成查詢而呼叫端不知）
+        let method = get(inp, 'method')
+        if (method === undefined) {
             method = 'GET'
+        }
+        if (!isestr(method) || !reToken.test(method)) { //須於轉大寫之前判定：'ſ' 等字元轉大寫後會成為合法字母
+            return Promise.reject('errReqMethodInvalid')
         }
         method = method.toUpperCase()
 
@@ -147,11 +221,25 @@ function procProxy(opt = {}) {
             return Promise.reject('errReqUrlInvalid')
         }
 
+        //timeout（上限先判：大於計時器上限者亦屬超過上限，不取預設值）
+        let timeout = get(inp, 'timeout')
+        if (isnum(timeout) && Number(timeout) > MAX_TIMEOUT_MS) { //以數值比較：超過安全整數者亦須拒絕，不可取預設
+            return Promise.reject('errReqTimeoutTooLong')
+        }
+        timeout = iseint(timeout, { use: 'timer', min: 1 }) ? Number(timeout) : DEF_TIMEOUT_MS
+
+        //headers、query 之值（見 toText）
+        let pairsHeader = toPairs(get(inp, 'headers', null))
+        let pairsQuery = toPairs(get(inp, 'query', null))
+        if (pairsHeader === null || pairsQuery === null) {
+            return Promise.reject('errReqParamInvalid')
+        }
+
         //headers（剝除 ksHeaderStrip，其餘原樣；Headers 對重複鍵依 Fetch 標準合併）
         //逐對 try/catch 才知道是哪個標頭非法。非法名／值（Headers 拋 TypeError，其 message 含標頭值或名稱原文，可能為第三方憑證）：
         //srLog 只記標頭名與固定原因、不記值與錯誤原文（ADR-033）；名稱來自請求端故單行化限長（logText），名稱本身非法時（可能整行貼入「Authorization: Bearer …」）依權杖遮罩（maskDiagToken）。回前端只給 err-key
         let headers = new Headers()
-        for (let [k, v] of toPairs(get(inp, 'headers', {}))) {
+        for (let [k, v] of pairsHeader) {
             if (ksHeaderStrip.includes(k.toLowerCase())) {
                 continue
             }
@@ -160,7 +248,7 @@ function procProxy(opt = {}) {
             }
             catch (err) {
                 if (srLog) {
-                    let validName = reHeaderName.test(k)
+                    let validName = reToken.test(k)
                     srLog.error({ event: 'proxyRequest-headers', err: 'errProxyRequestFailed', header: validName ? logText(k) : maskDiagToken(k), reason: validName ? 'invalidHeaderValue' : 'invalidHeaderName' })
                 }
                 return Promise.reject('errProxyRequestFailed')
@@ -181,15 +269,16 @@ function procProxy(opt = {}) {
         catch (err) {
             return Promise.reject('errReqUrlInvalid')
         }
-        for (let [k, v] of toPairs(get(inp, 'query', null))) {
+        for (let [k, v] of pairsQuery) {
             u.searchParams.append(k, v)
         }
 
         //isAllowTarget check（首跳）：收到之網址即實際將送出者（query 已併入、經 URL 正規化；與轉址跳之 nextUrl.href 對稱）。
-        //拒絕亦記 srLog（與內建位址政策之拒絕同一事件，reason 為 isAllowTarget，不含網址；原首跳之此拒絕不留記錄、轉址跳則記 proxyRequest-redirect，外審指出不對稱）
-        if (!(await isTargetAllowed(u.href))) {
+        //拒絕亦記 srLog（與內建位址政策之拒絕同一事件，reason 見 checkAllowTarget，不含網址；原首跳之此拒絕不留記錄、轉址跳則記 proxyRequest-redirect，外審指出不對稱）
+        let allowReason = await checkAllowTarget(u.href)
+        if (allowReason !== '') {
             if (srLog) {
-                srLog.error({ event: 'proxyRequest-target', err: 'errReqTargetNotAllowed', reason: 'isAllowTarget', hop: 0 })
+                srLog.error({ event: 'proxyRequest-target', err: 'errReqTargetNotAllowed', reason: allowReason, hop: 0 })
             }
             return Promise.reject('errReqTargetNotAllowed')
         }
@@ -207,12 +296,6 @@ function procProxy(opt = {}) {
                     headers.set('Content-Type', 'application/json')
                 }
             }
-        }
-
-        //timeout
-        let timeout = get(inp, 'timeout', 30000)
-        if (typeof timeout !== 'number' || timeout <= 0) {
-            timeout = 30000
         }
 
         //send（手動跟隨轉址，規則見上方契約）
@@ -233,6 +316,11 @@ function procProxy(opt = {}) {
                 let reason = targetPolicy.checkUrl(curUrl)
                 if (reason !== null) {
                     throw denyTarget(reason, hops)
+                }
+
+                //已停止（close）：不送出；此判斷與下方取得連線池之間無 await，故停止後不可能再建立連線
+                if (closed) {
+                    return Promise.reject('errProxyRequestFailed')
                 }
 
                 //預設 Accept-Encoding（逐跳，依該跳之 scheme）：https 且使用者未給 accept-encoding、也未給 Range（undici 依 Fetch 標準另補 identity，不得再補預設）時，
@@ -276,8 +364,9 @@ function procProxy(opt = {}) {
                 if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
                     throw denyRedirect('errProxyRequestFailed', `unsupported redirect protocol: ${maskDiagHttpUrl(nextUrl.href, { keepPath: true })}`)
                 }
-                if (!(await isTargetAllowed(nextUrl.href))) {
-                    throw denyRedirect('errReqTargetNotAllowed', `redirect target not allowed: ${maskDiagHttpUrl(nextUrl.href, { keepPath: true })}`)
+                let hopReason = await checkAllowTarget(nextUrl.href)
+                if (hopReason !== '') {
+                    throw denyRedirect('errReqTargetNotAllowed', `redirect target not allowed: ${maskDiagHttpUrl(nextUrl.href, { keepPath: true })}`, hopReason)
                 }
                 //方法／body 改寫（Fetch 標準 §4.4）
                 let toGet = (res.status === 303 && curMethod !== 'GET' && curMethod !== 'HEAD') || ((res.status === 301 || res.status === 302) && curMethod === 'POST')
@@ -296,7 +385,7 @@ function procProxy(opt = {}) {
             }
 
             //text → 可解析為 JSON 者回物件，否則原文（對齊改造前 axios 之 silent JSON parsing）
-            let text = await res.text()
+            let text = await readText(res)
             let resData = text
             if (isestr(text)) {
                 try {
@@ -331,18 +420,26 @@ function procProxy(opt = {}) {
 
         }
         catch (err) {
-            //刻意拒絕（帶 errKey）：log 細節後回該 err-key。內建位址政策之拒絕（帶 targetReason）只記原因類別與跳數、不記目標位址；轉址鏈之其餘拒絕記本模組組成之說明（redirectDetail, 網址已遮罩）
+            //刻意拒絕（帶 errKey）：log 細節後回該 err-key。內建位址政策之拒絕（帶 targetReason）只記原因類別與跳數、不記目標位址；
+            //轉址跳之 isAllowTarget 拒絕（帶 allowReason）與轉址鏈之其餘拒絕記本模組組成之說明（redirectDetail, 網址已遮罩）；其餘（回應本體過大）只記鍵與跳數
             let errKey = get(err, 'errKey', '')
             if (isestr(errKey)) {
                 if (srLog) {
                     let targetReason = get(err, 'targetReason', '')
+                    let redirectDetail = get(err, 'redirectDetail', '')
+                    let hopReason = get(err, 'allowReason', '')
                     if (isestr(targetReason)) {
                         let hop = get(err, 'hop')
                         srLog.error({ event: 'proxyRequest-target', err: logResKey(errKey), reason: targetReason, hop })
                     }
-                    else {
-                        let redirectDetail = get(err, 'redirectDetail', '')
+                    else if (isestr(hopReason)) {
+                        srLog.error({ event: 'proxyRequest-redirect', err: logResKey(errKey), reason: hopReason, msg: logText(redirectDetail) })
+                    }
+                    else if (isestr(redirectDetail)) {
                         srLog.error({ event: 'proxyRequest-redirect', err: logResKey(errKey), msg: logText(redirectDetail) })
+                    }
+                    else {
+                        srLog.error({ event: 'proxyRequest-response', err: logResKey(errKey), hop: hops })
                     }
                 }
                 return Promise.reject(errKey)
@@ -387,4 +484,5 @@ function procProxy(opt = {}) {
 }
 
 
+export { DEF_PROXY_MAX_BYTES, calcProxyMaxMs }
 export default procProxy

@@ -18,3 +18,4 @@ testPending
 
 dist/index.html
 tableTags-web-api.json
+tableTags-*.json*

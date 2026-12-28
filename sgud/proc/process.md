@@ -98,8 +98,8 @@
 ## 資料通道之表操作(2026-10-14 起)
 
 - **關聯**: `server/getOptDataChannel.mjs`(R-DC-1); w-serv-webdata 1.1.7 起 `useDbOrm=true` 必給 `authorizeExec`; ADR-038、ADR-022 修正紀錄; 測試 `unit-dataChannel`、`api-dataChannel`.
-- **判斷**: 前端同步只用表讀取 `apis.select`(不帶參數); 寫入只經 kpFunExt 之 `saveApi` / `deleteApi`(驗證、funNew、lockSave、kmx). 直打 `/api/main` 之 `apis.insert` / `save` / `del` 回 `invalid func[apis.<方法>]` 是設計(不是故障); userId 空或方法非 select 經 `authorizeExec` 回 `errUserNoPermission` 並記 srLog.
-- **處理**: 新增寫入能力一律加 kpFunExt 函數(帶驗證與雙擊防護), 不開 `methodsExec`; 新增資料表時 `tableNamesExec` / `tableNamesSync` 由 `ds` 自動涵蓋, 該表 ORM 須可監聽 change(否則 WServHapiServer 建構拋 `kpOrm[<表>] can not listen to change events`). 同步把整表(含 tokens / authConfigJson)給已認證者, 誰可登入由部署方之 `getUserByToken` / `verify*` 決定.
+- **判斷**: 前端同步只用表讀取 `apis.select`(不帶參數); 寫入只經 kpFunExt 之 `saveApi` / `deleteApi`(驗證、funNew、lockSave、kmx). 直打 `/api/main` 之 `apis.insert` / `save` / `del` 回 `can not find function` 是設計(不是故障; w-serv-webdata 1.1.105 以前為 `invalid func[apis.<方法>]`); userId 空或方法非 select 經 `authorizeExec` 回 `errUserNoPermission` 並記 srLog.
+- **處理**: 新增寫入能力一律加 kpFunExt 函數(帶驗證與雙擊防護), 不開 `methodsExec`; 新增資料表時 `tableNamesExec` / `tableNamesSync` 由 `ds` 自動涵蓋, 該表 ORM 須可監聽 change(否則 WServHapiServer 建構拋 `invalid opt.kpOrm[<表>]: must be an EventEmitter`). 同步把整表(含 tokens / authConfigJson)給已認證者, 誰可登入由部署方之 `getUserByToken` / `verify*` 決定.
 
 ## 建構設定與生命週期(2026-10-14 起)
 

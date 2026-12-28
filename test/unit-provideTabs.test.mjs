@@ -14,9 +14,9 @@ let SECRET = 'SYNTH-PROVIDE-SECRET'
 let rows = [{ srcKey: 'src-provide', name: 'n', url: 'http://x/y', method: 'get' }]
 
 //reject 值須為 Error，且 message 與 stack（console.log(err) 之輸出）皆不含合成秘密與網址
-async function rejectOf(url) {
+async function rejectOf(url, opt) {
     let err = null
-    await provideTabs(url, 'apis', 'g', rows).then(() => {
+    await provideTabs(url, 'apis', 'g', rows, opt).then(() => {
         throw new Error('應 reject')
     }, (e) => {
         err = e
@@ -49,6 +49,20 @@ describe('unit-provideTabs', function() {
                     catch (e) {
                         bodies.push(null)
                     }
+                    let u = new URL(req.url, 'http://x')
+                    if (u.pathname === '/hang') { //收到請求後不回應
+                        return
+                    }
+                    if (u.pathname === '/half') { //只回標頭與本體之前段
+                        res.writeHead(200, { 'Content-Type': 'application/json' })
+                        res.write('{"state":')
+                        return
+                    }
+                    if (u.pathname === '/ok') {
+                        res.writeHead(200, { 'Content-Type': 'application/json' })
+                        res.end('{"state":"success","msg":{"nAdd":1,"nUpdate":0,"nDel":0,"nSame":0}}')
+                        return
+                    }
                     res.writeHead(500, { 'Content-Type': 'application/json' })
                     res.end('{"err":"x"}')
                 })
@@ -59,7 +73,42 @@ describe('unit-provideTabs', function() {
     })
 
     after(async function() {
+        srv.closeAllConnections() //含不回應者
         await new Promise((resolve) => srv.close(() => resolve()))
+    })
+
+    //opt.timeoutMs（ADR-065）：整個請求之時限；未回應與回應中斷於半途者皆於時限後 reject 同一訊息
+    it('PROVIDE-009 伺服器不回應、或只回一半：opt.timeoutMs 後 reject Request failed: TimeoutError，不含網址與 token', async function() {
+        for (let p of ['hang', 'half']) {
+            let err = await rejectOf(`http://127.0.0.1:${PORT}/${p}?token=${SECRET}&x=syncAndReplaceTabs`, { timeoutMs: 200 })
+            assert.strictEqual(err.message, 'Request failed: TimeoutError', p)
+        }
+    })
+
+    it('PROVIDE-010 opt 未給、timeoutMs 無效（0、負數、超過 2147483647、非數字、null）或為數字字串：照常完成；時限未給或無效為 300000 ms；debug 為 true 時警告', async function() {
+        //實際交給計時器之毫秒數（照常轉呼叫）
+        let ms = []
+        let fnTimeout = AbortSignal.timeout
+        AbortSignal.timeout = (v) => {
+            ms.push(v)
+            return fnTimeout.call(AbortSignal, v)
+        }
+        //警告全文（同一鍵每個行程只警告一次，本檔只有本案給 debug）
+        let warns = []
+        let fnWarn = console.warn
+        console.warn = (...args) => warns.push(args.join(' '))
+        try {
+            for (let opt of [undefined, {}, { timeoutMs: 0, debug: true }, { timeoutMs: -1 }, { timeoutMs: 2147483648 }, { timeoutMs: 'x' }, { timeoutMs: null }, { timeoutMs: '5000' }]) {
+                assert.deepStrictEqual(await provideTabs(`http://127.0.0.1:${PORT}/ok`, 'apis', 'g', rows, opt), { nAdd: 1, nUpdate: 0, nDel: 0, nSame: 0 }, JSON.stringify(opt))
+            }
+            await provideTabs(`http://127.0.0.1:${PORT}/ok`, 'apis', 'g', rows, { timeoutMs: 1 }).catch(() => {}) //1 為合法之最小值，結果依當時快慢而定，只驗毫秒數
+        }
+        finally {
+            AbortSignal.timeout = fnTimeout
+            console.warn = fnWarn
+        }
+        assert.deepStrictEqual(ms, [300000, 300000, 300000, 300000, 300000, 300000, 300000, 5000, 1])
+        assert.deepStrictEqual(warns, ['[provideTabs] invalid opt.timeoutMs: must be an integer from 1 to 2147483647, using default 300000'])
     })
 
     //fetch 例外：連線拒絕 → Error('Request failed: TypeError ECONNREFUSED')（err.name＋cause.code，不帶原 message）
@@ -103,6 +152,34 @@ describe('unit-provideTabs', function() {
         }
         return err
     }
+
+    it('PROVIDE-011 非 2xx 而本體仍在傳送：回錯後即取消本體，連線不留到時限', async function() {
+        let closed = null
+        let pmClosed = new Promise((resolve) => {
+            closed = resolve
+        })
+        let s = http.createServer((req, res) => {
+            req.resume()
+            res.once('close', () => closed(true))
+            res.writeHead(503)
+            res.write('busy') //本體不結束
+        })
+        await new Promise((resolve) => s.listen(0, '127.0.0.1', resolve))
+        try {
+            let err = await rejectOf(`http://127.0.0.1:${s.address().port}/syncAndReplaceTabs?token=${SECRET}`, { timeoutMs: 15000 })
+            assert.strictEqual(err.message, 'Request failed with status code 503')
+            let tt = null
+            let r = await Promise.race([pmClosed, new Promise((resolve) => {
+                tt = setTimeout(() => resolve(false), 8000)
+            })])
+            clearTimeout(tt)
+            assert.strictEqual(r, true, '遠早於 15 秒之時限')
+        }
+        finally {
+            s.closeAllConnections()
+            await new Promise((resolve) => s.close(resolve))
+        }
+    })
 
     it('PROVIDE-005 缺 srcKey（無該欄）→ 呼叫端即 reject、不送出；錯誤只含列索引、不含欄位值', async function() {
         let err = await rejectOfRows([{ name: 'SECRET-NAME', url: 'http://x/y' }])

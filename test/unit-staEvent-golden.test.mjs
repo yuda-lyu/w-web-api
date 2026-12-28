@@ -195,7 +195,9 @@ describe('unit-staEvent-golden', function() {
     it('SRLOG-001-logNumKeep-opt-in', async function() {
         fs.rmSync(fdTmp, { recursive: true, force: true })
         fs.mkdirSync(fdTmp, { recursive: true })
-        assert.throws(() => srLogInit({ logFd: fdTmp, logInterval: 'hr', logNumKeep: 'abc' }), /logNumKeep/)
+        for (let v of ['abc', 0, -1, 1.5, 1000000001]) {
+            assert.throws(() => srLogInit({ logFd: fdTmp, logInterval: 'hr', logNumKeep: v }), { message: 'invalid opt.logNumKeep: must be an integer from 1 to 1000000000' }, String(v))
+        }
         for (let fn of ['2000-01-01T00.log', '2000-01-01T01.log', '2000-01-01T02.log', '2000-01-01T03.log']) {
             fs.writeFileSync(path.join(fdTmp, fn), '')
         }
@@ -204,8 +206,18 @@ describe('unit-staEvent-golden', function() {
         let left = fs.readdirSync(fdTmp).filter((fn) => fn.startsWith('2000-01-01T'))
         assert.deepStrictEqual(left.sort(), ['2000-01-01T02.log', '2000-01-01T03.log'])
         await srLog.clear()
-        let srLog2 = srLogInit({ logFd: fdTmp, logInterval: 'hr' })
-        await srLog2.clear()
+        for (let opt of [{}, { logNumKeep: null }, { logNumKeep: '' }]) { //未給(含空字串): 不拋錯, 依 w-syslog 之預設保留, 既有之檔不刪
+            let srLog2 = srLogInit({ logFd: fdTmp, logInterval: 'hr', ...opt })
+            srLog2.cleanLogs()
+            await srLog2.clear()
+            assert.deepStrictEqual(fs.readdirSync(fdTmp).filter((fn) => fn.startsWith('2000-01-01T')).sort(), ['2000-01-01T02.log', '2000-01-01T03.log'], JSON.stringify(opt))
+        }
+        for (let [v, isKept] of [[1000000000, true], [1, false]]) { //合法之上下限: 照所給檔數保留(現在時刻之檔亦計入, 故只驗較舊之 T02)
+            let srLog3 = srLogInit({ logFd: fdTmp, logInterval: 'hr', logNumKeep: v })
+            srLog3.cleanLogs()
+            await srLog3.clear()
+            assert.strictEqual(fs.existsSync(path.join(fdTmp, '2000-01-01T02.log')), isKept, String(v))
+        }
     })
 
 
@@ -266,6 +278,73 @@ describe('unit-staEvent-golden', function() {
         assert.match(bad, /exited without result/)
         let ok = await staLogsWk(7, 'hr', { fdLog, timeNow: FIXED })
         assert.deepStrictEqual(ok.rs, expected.hr, '同 key 於 reject 後重試須正常')
+    })
+
+    //WORKER-003: worker 存活而不回訊息 → 時限後 reject、該 worker 已終止, 且同 key 之後續呼叫可正常重試(ADR-065)
+    it('WORKER-003-worker-silent-times-out-and-retry-ok', async function() {
+        this.timeout(15000) //平時 1 秒內完成; worker 不回結果時即早轉紅
+        let fpSilent = path.join(fdGolden, 'silentWorker.mjs')
+        clearCache()
+        let nWorker = () => process.getActiveResourcesInfo().filter((s) => s === 'MessagePort').length
+        let n0 = nWorker()
+        let bad = await staLogsWk(7, 'hr', { fdLog, timeNow: FIXED, wk: { fpWk: fpSilent, timeoutMs: 300 } }).then(() => 'resolved', (err) => String(err.message))
+        assert.strictEqual(bad, 'staLogs worker timeout')
+        let t0 = Date.now()
+        while (nWorker() > n0 && Date.now() - t0 < 5000) { //terminate 為非同步
+            await new Promise((resolve) => setTimeout(resolve, 10))
+        }
+        assert.strictEqual(nWorker(), n0, 'worker 已終止')
+        let ok = await staLogsWk(7, 'hr', { fdLog, timeNow: FIXED })
+        assert.deepStrictEqual(ok.rs, expected.hr, '同 key 於逾時後重試須正常')
+    })
+
+    //WORKER-004: 掃描拋出之值轉為錯誤文字(getErrorMessage): Error 取訊息, 物件取其 JSON 文字而非 [object Object], 空值為空字串(ADR-065)
+    it('WORKER-004-scan-error-text', async function() {
+        this.timeout(15000) //平時 1 秒內完成; worker 不回結果時即早轉紅
+        let textOf = async (v) => {
+            let f = {
+                name: 'a',
+                get path() {
+                    throw v
+                },
+            }
+            return (await scanFiles([f], 0, 'YYYY-MM-DDTHH')).map((r) => [r.name, r.ok, r.err])
+        }
+        assert.deepStrictEqual(await textOf(new Error('boom')), [['a', false, 'boom']])
+        assert.deepStrictEqual(await textOf('text'), [['a', false, 'text']])
+        assert.deepStrictEqual(await textOf({ code: 1 }), [['a', false, '{"code":1}']])
+        assert.deepStrictEqual(await textOf(null), [['a', false, '']])
+        //worker 端之失敗以同一種文字回到主執行緒
+        assert.strictEqual(await runWorker({ files: null, tStartMs: 0, fmt: 'YYYY-MM-DDTHH' }).then(() => 'resolved', (err) => String(err)), 'files is not iterable')
+    })
+
+    //WORKER-005: 未給時限者為 10 分鐘; 得到結果後該計時器即清除(否則每次統計各留一個計時器, 使行程無法結束)(ADR-065)
+    it('WORKER-005-default-time-limit-and-timer-cleared', async function() {
+        this.timeout(15000) //平時 1 秒內完成; worker 不回結果時即早轉紅
+        let handles = []
+        let cleared = []
+        let fnSet = globalThis.setTimeout
+        let fnClear = globalThis.clearTimeout
+        globalThis.setTimeout = (fn, ms, ...args) => {
+            let h = fnSet(fn, ms, ...args)
+            handles.push([ms, h])
+            return h
+        }
+        globalThis.clearTimeout = (h) => {
+            cleared.push(h)
+            fnClear(h)
+        }
+        try {
+            clearCache()
+            assert.deepStrictEqual((await staLogsWk(7, 'hr', { fdLog, timeNow: FIXED })).rs, expected.hr)
+        }
+        finally {
+            globalThis.setTimeout = fnSet
+            globalThis.clearTimeout = fnClear
+        }
+        let hs = handles.filter(([ms]) => ms === 600000).map(([, h]) => h)
+        assert.strictEqual(hs.length, 1, `計時器之毫秒數: ${handles.map(([ms]) => ms).join(', ')}`)
+        assert.ok(cleared.includes(hs[0]), '計時器已清除')
     })
 
     //GOLD-040: timeLength 輸入閘（ADR-030）。非法值原會使 genPlan 之 while 迴圈因 Invalid Date 恆真而在**主執行緒**

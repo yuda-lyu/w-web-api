@@ -10,6 +10,9 @@
 //- E2E-007：Docs/Edit/Test 分頁預設 Docs active、切 Test、切回 Docs。
 //- E2E-008：語系切換 eng↔cht 即時重渲染（單輪涵蓋）。
 //- E2E-009：左側抽屜顯隱（收合→展開）。
+//- E2E-026：視窗縮窄後抽屜收合、拉寬後恢復並排。
+//- E2E-027：視窗縮窄後手動展開（浮在內容上）、拉寬後改回並排。
+//- E2E-028：抽屜拖到最寬後收合再展開仍為並排。
 //
 //act 走真實 user 路徑：瀏覽器導頁（攜 ?token=sys）→ 等資料同步渲染 → 鍵盤輸入（typeIntoInput
 ///Pattern D，搜尋框為 v-model）、滑鼠點擊（getByText / 樹節點 / 分頁 / 抽屜鈕 / 語系選單）。
@@ -582,6 +585,83 @@ async function runE2E009(page, lang) {
 }
 
 
+//waitDrawerMode: 等抽屜靜止於指定之樣子, 以幾何判定(E2E-026～028)
+//hidden: 抽屜滑出工作區且左上有展開鈕; beside: 抽屜可見、分頁列在其右側且未被遮住(並排); over: 抽屜可見且蓋在內容上(浮動)
+async function waitDrawerMode(page, mode) {
+    await waitUntilExist(page, `drawer mode: ${mode}`, ({ mode, pathShow }) => {
+        let inp = document.querySelector('input[placeholder]')
+        let seg = document.querySelector('.w-seg')
+        let root = inp && inp.closest('div[state]')
+        let panel = inp && inp.closest('div[style*="border-right"]')
+        if (!seg || !root || !panel) {
+            return false
+        }
+        let area = root.getBoundingClientRect()
+        let p = panel.getBoundingClientRect()
+        let s = seg.getBoundingClientRect()
+        let hit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2)
+        let segOnTop = !!hit && seg.contains(hit)
+        let hasShowBtn = !!document.querySelector(`div[tabindex="0"] svg path[d="${pathShow}"]`)
+        let r = 'moving'
+        if (root.getAttribute('state') === 'hidden' && p.right <= area.left + 1 && hasShowBtn) {
+            r = 'hidden'
+        }
+        else if (root.getAttribute('state') === 'opened' && Math.abs(p.left - area.left) <= 1 && !hasShowBtn) {
+            r = (s.left >= p.right && segOnTop) ? 'beside' : 'over'
+        }
+        return r === mode
+    }, { timeout: 8000, arg: { mode, pathShow: ARROW_RIGHT } })
+}
+
+//E2E-026 真實 user path：①進工作區（抽屜與內容並排）②縮窄視窗（使用者拖視窗邊界；無 DOM 點擊目標，以 setViewportSize 模擬）→抽屜收合 ③拉寬視窗→抽屜展開並恢復並排。
+async function runE2E026(page, lang) {
+    await gotoApiWorkspace(page, lang)
+    await waitDrawerMode(page, 'beside')
+    await page.setViewportSize({ width: 640, height: 900 })
+    await waitDrawerMode(page, 'hidden') //spec E2E-026 驗證1
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await waitDrawerMode(page, 'beside') //spec E2E-026 驗證2
+    return {}
+}
+
+//E2E-027 真實 user path：①縮窄視窗→抽屜收合 ②點「展開」鈕→抽屜浮在內容上 ③拉寬視窗→抽屜改回並排、內容不再被遮住。
+async function runE2E027(page, lang) {
+    await gotoApiWorkspace(page, lang)
+    await waitDrawerMode(page, 'beside')
+    await page.setViewportSize({ width: 640, height: 900 })
+    await waitDrawerMode(page, 'hidden')
+    await drawerExpandBtn(page).first().click({ timeout: 8000 })
+    await waitDrawerMode(page, 'over') //spec E2E-027 驗證1
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await waitDrawerMode(page, 'beside') //spec E2E-027 驗證2
+    return {}
+}
+
+//E2E-028 真實 user path：①拖曳抽屜右緣之分隔條向右至最大寬（700）②點「收合」鈕 ③點「展開」鈕→仍為並排。
+async function runE2E028(page, lang) {
+    await gotoApiWorkspace(page, lang)
+    await waitDrawerMode(page, 'beside')
+    let bar = await page.locator('div[style*="col-resize"]').first().boundingBox()
+    let x = bar.x + bar.width / 2
+    let y = bar.y + bar.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 200, y, { steps: 5 })
+    await page.mouse.move(x + 600, y, { steps: 10 }) //超過上限者停在 700
+    await page.mouse.up()
+    await waitUntilExist(page, 'drawer dragged to 700', () => {
+        let w = document.querySelector('input[placeholder]').closest('div[style*="border-right"]').getBoundingClientRect().width
+        return Math.abs(w - 700) <= 8 //面板寬＝抽屜寬扣除分隔條之半
+    }, { timeout: 8000 })
+    await waitDrawerMode(page, 'beside') //spec E2E-028 驗證1
+    await drawerCollapseBtn(page).first().click({ timeout: 8000 })
+    await waitDrawerMode(page, 'hidden')
+    await drawerExpandBtn(page).first().click({ timeout: 8000 })
+    await waitDrawerMode(page, 'beside') //spec E2E-028 驗證2
+    return {}
+}
+
+
 // ===================================================================
 // 案例宣告與案例管線（比對端與 REGEN 產製端共用）
 // ===================================================================
@@ -649,6 +729,24 @@ let casesTail = [
         title: (lang) => `E2E-009 [${lang}] 左側抽屜顯隱`,
         run: runE2E009,
         stages: ['E2E-009-drawer-collapsed'],
+    },
+    {
+        name: 'E2E-026-drawer-resize',
+        title: (lang) => `E2E-026 [${lang}] 視窗縮窄後抽屜收合、拉寬後恢復並排`,
+        run: runE2E026,
+        allowEmpty: true, //畫面終態同 E2E-001(並排)與 E2E-009(收合)，以語意斷言守
+    },
+    {
+        name: 'E2E-027-drawer-over-to-beside',
+        title: (lang) => `E2E-027 [${lang}] 窄視窗手動展開之抽屜於拉寬後改回並排`,
+        run: runE2E027,
+        allowEmpty: true, //畫面終態同 E2E-001，以語意斷言守
+    },
+    {
+        name: 'E2E-028-drawer-widest-reopen',
+        title: (lang) => `E2E-028 [${lang}] 抽屜拖到最寬後收合再展開仍為並排`,
+        run: runE2E028,
+        allowEmpty: true, //只驗並排與否，以語意斷言守
     },
 ]
 

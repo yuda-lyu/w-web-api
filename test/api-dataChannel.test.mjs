@@ -43,7 +43,7 @@ describe('api-dataChannel（資料通道只開放 select：R-DC-1）', function(
         assert.strictEqual(r.msg.length, n)
     })
 
-    it('直打 apis.save／apis.insert／apis.del → error（invalid func），資料庫不變', async function() {
+    it('直打 apis.save／apis.insert／apis.del → error（can not find function），資料庫不變', async function() {
         let rs0 = await woItems.apis.select({})
         let row = rs0[0]
         let cases = [
@@ -54,7 +54,7 @@ describe('api-dataChannel（資料通道只開放 select：R-DC-1）', function(
         for (let [func, args] of cases) {
             let r = await callFun(baseUrl, TOKEN, func, args)
             assert.strictEqual(r.state, 'error', `${func} 應 error（實得 ${JSON.stringify(r.data).slice(0, 300)}）`)
-            assert.strictEqual(r.msg, `invalid func[${func}]`)
+            assert.strictEqual(r.msg, 'can not find function', func)
         }
         let rs1 = await woItems.apis.select({})
         assert.strictEqual(rs1.length, rs0.length, '筆數不變')

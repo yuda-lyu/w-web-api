@@ -19,8 +19,9 @@ let ROOT = process.env.CONSOLE_SITES_ROOT ? path.resolve(process.env.CONSOLE_SIT
 
 //伺服端各檔之 getDiagShape(／getDiagBriefErr( 呼叫數(2026-12-18 盤點; 新增或移除站點須先判定其引數, 再更新本表)
 const WSEMI_CALLS = {
-    'server/WWebApi.mjs': { shape: 32, err: 4 }, //shapeOf 11＋typeOf 12(建構參數 7 加 keys:false)＋payloadShape 之 5 站(其中 4 站另附 rows 形狀, 共 9 次呼叫)
+    'server/WWebApi.mjs': { shape: 31, err: 6 }, //shape: 使用者與查詢參數等 10＋型別 12(建構參數 7 加 keys:false)＋請求本體 5 站(其中 4 站另附 rows 形狀, 共 9 次呼叫); err: console 4＋srLog 2(boot-genEntry、WServHapiServer-init-error)
     'server/ormErrKey.mjs': { shape: 0, err: 1 }, //srLog 之 orm 欄(D6, ADR-064)
+    'server/outKey.mjs': { shape: 0, err: 1 }, //非預期錯誤之 srLog 摘要(R-OUTKEY-01, ADR-065)
     'server/procProxy.mjs': { shape: 0, err: 1 }, //代打 fetch 失敗之 srLog 摘要
     'server/srLog.mjs': { shape: 2, err: 1 }, //logText(非字串)／logKey(名單外)／logResKey(非固定鍵形狀)
     'server/syncApis.mjs': { shape: 9, err: 1 }, //srLog 之 group 形狀(8 站)＋orm 摘要
@@ -95,18 +96,18 @@ describe('unit-consoleSites (console 輸出站點全集：只准形狀、型別�
     })
 
     //掃描器須真的掃到站點（防掃描器空轉而恆綠）：下限取自盤點（2026-10-31：WWebApi.mjs 70 站、syncApis 2、srv 7、g_auditExternalRows 8、g_initialTestData 2、g_provideApis 3、
-    //src/schema/tables/apis.mjs 1，合計 93 站）。站點被刪除或改寫為非 console 輸出時此條轉紅，提醒同步更新盤點（sgud/rule/rulebook_backend.md R-CONSOLE-01）
+    //src/schema/tables/apis.mjs 1，合計 93 站；ADR-065 移除匯入路由於驗證後重複之使用者與主鍵檢查 5 站，合計 88 站）。站點被刪除或改寫為非 console 輸出時此條轉紅，提醒同步更新盤點（sgud/rule/rulebook_backend.md R-CONSOLE-01）
     it('SITE-003 掃描涵蓋面：伺服端檔案皆被掃描，站點數不低於盤點下限', function() {
         let sites = scanRoot(ROOT, freshExempt())
         let by = {}
         for (let s of sites) {
             by[s.file] = (by[s.file] || 0) + 1
         }
-        let floor = { 'server/WWebApi.mjs': 70, 'server/syncApis.mjs': 2, 'srv.mjs': 7, 'g_auditExternalRows.mjs': 8, 'g_initialTestData.mjs': 2, 'g_provideApis.mjs': 3, 'src/schema/tables/apis.mjs': 1 }
+        let floor = { 'server/WWebApi.mjs': 65, 'server/syncApis.mjs': 2, 'srv.mjs': 7, 'g_auditExternalRows.mjs': 8, 'g_initialTestData.mjs': 2, 'g_provideApis.mjs': 3, 'src/schema/tables/apis.mjs': 1 }
         for (let [f, n] of Object.entries(floor)) {
             assert.ok((by[f] || 0) >= n, `${f} 站點 ${by[f] || 0}（盤點 ${n}）`)
         }
-        assert.ok(sites.length >= 93, `全伺服端站點 ${sites.length}（盤點 93）`)
+        assert.ok(sites.length >= 88, `全伺服端站點 ${sites.length}（盤點 88）`)
     })
 
     //spec D2：認證階段（checkUser、授權拒絕、userId 無效）印使用者物件之站點全數改印 getDiagShape；請求本體亦經 getDiagShape（另附 rows 之形狀）；查詢參數改印 getDiagShape
@@ -114,7 +115,7 @@ describe('unit-consoleSites (console 輸出站點全集：只准形狀、型別�
         let sites = scanRoot(ROOT, freshExempt()).filter((s) => s.file === 'server/WWebApi.mjs')
         let withLabel = (label) => sites.filter((s) => s.args.length >= 2 && s.args[0].text === `'${label}'`)
         let users = withLabel('user')
-        assert.ok(users.length >= 7, `'user' 站點 ${users.length}（checkUser 4、getAndVerifyClientUser 1、getAndVerifyAppUser 1、userId 無效 1）`)
+        assert.ok(users.length >= 6, `'user' 站點 ${users.length}（checkUser 4、getAndVerifyClientUser 1、getAndVerifyAppUser 1）`)
         for (let s of users) {
             assert.strictEqual(s.args[1].text.startsWith('getDiagShape('), true, `${s.file}:${s.line} 'user' 須印 getDiagShape（實為 ${s.args[1].text}）`)
         }

@@ -1,6 +1,6 @@
-import get from 'lodash-es/get.js'
 import each from 'lodash-es/each.js'
 import iseobj from 'wsemi/src/iseobj.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 
 let kpLang = {
 
@@ -501,6 +501,22 @@ let kpLang = {
         eng: 'The request failed to send',
         cht: '請求發送失敗',
     },
+    errReqMethodInvalid: {
+        eng: 'The request method is invalid',
+        cht: '請求方法無效',
+    },
+    errReqParamInvalid: { //標頭或 query 之值不是文字、數字或布林值
+        eng: 'Header and query values must be text, numbers or booleans',
+        cht: '標頭與查詢參數之值須為文字、數字或布林值',
+    },
+    errReqTimeoutTooLong: { //上限見 procProxy.mjs 之 MAX_TIMEOUT_MS，兩處須一致（test/unit-procProxy.test.mjs 比對）
+        eng: 'The timeout is too long (at most 300000 ms, i.e. 5 minutes)',
+        cht: '等候時間過長（上限 300000 毫秒，即 5 分鐘）',
+    },
+    errProxyResponseTooLarge: { //上限為 opt.proxyMaxBytes
+        eng: 'The response is too large and was not received',
+        cht: '回應內容過大，已停止接收',
+    },
     errApiRowInvalid: {
         eng: 'Invalid API data',
         cht: 'API 資料無效',
@@ -663,23 +679,17 @@ let kpLang = {
 
 let init = (opt = {}) => {
 
+    //rd
+    let rd = getOptReader('w-web-api', opt)
+
     //kpLangExt
-    let kpLangExt = get(opt, 'kpLangExt')
-    if (!iseobj(kpLangExt)) {
-        kpLangExt = {}
-    }
+    let kpLangExt = rd('kpLangExt', {}, iseobj, 'a non-empty object')
 
     //webName
-    let webName = get(opt, 'webName')
-    if (!iseobj(webName)) {
-        webName = {}
-    }
+    let webName = rd('webName', {}, iseobj, 'a non-empty object')
 
     //webDescription
-    let webDescription = get(opt, 'webDescription')
-    if (!iseobj(webDescription)) {
-        webDescription = {}
-    }
+    let webDescription = rd('webDescription', {}, iseobj, 'a non-empty object')
 
     //kp
     let kp = {}

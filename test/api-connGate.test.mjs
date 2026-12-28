@@ -1,9 +1,9 @@
 //api-connGate：資料通道之連線閘（verifyConn）＝token 認證＋部署方注入之授權鉤子 verifyClientUser(user, apiType)
-//（規格 C:\opensrcOper\dspec\w-web呼叫者身分驗證.md 規則 1、3、5、6；ADR-048；rulebook_backend.md R-CONNGATE-01）。
+//（跨套件規格〈w-web呼叫者身分驗證〉規則 1、3、5、6；ADR-048；rulebook_backend.md R-CONNGATE-01）。
 //真後端（隔離子行程：獨立 lmdb、埠 8554，部署方 verifyClientUser 由 test/tools/apiServerChild.mjs 提供並記錄 { userId, from }；不碰專案 ./db 與 11005），
 //經真實資料通道（/api/main 及 w-converhp 其餘五條路由）直打。被拒情境之使用者皆 isAdmin 'y'，使「被拒」只能出自 verifyClientUser（而非 isAdmin 欄位）：
 //- tokDenied：verifyClientUser 回 false；tokVThrow：拋錯；tokVReject：reject；tokVFalsy：回 undefined（falsy）；tokOnlyMain：只在入口 'main' 放行（驗 from 為入口名）
-//- 政策分工：tokVTruthy（鉤子回 1，truthy 非 true）→ 與登入檢查同一判定（falsy 才拒）而通過；tokNonAdmin（isAdmin 'n' 但鉤子放行）→ 套件自行限系統管理者（R-ADMINONLY-01，api-run01 翻轉原「通過」），詳見 api-adminOnly
+//- 政策分工：tokVTruthy（鉤子回 1，truthy 非 true）→ 與登入檢查同一判定（只有恰為 true 才通過，R-CHECK-01）而被拒；tokNonAdmin（isAdmin 'n' 但鉤子放行）→ 套件自行限系統管理者（R-ADMINONLY-01，api-run01 翻轉原「通過」），詳見 api-adminOnly
 //- tokNoEmail：使用者欄位不齊 → 認證即失敗（permission denied），不呼叫鉤子
 //- sys／tokA：放行（對照組）
 //斷言：被拒者 → 傳輸層 permission denied（{ error }，未進 w-serv-webdata）、ORM 零操作（零寫入）、庫內不變、代發目標零命中；
@@ -174,8 +174,8 @@ describe('api-connGate (資料通道連線閘: token 認證＋部署方 verifyCl
                 nHook += f.func === '[sys:polling]' ? 1 : 2
                 assert.ok(!isDenied(r), `${f.name} 放行者不得被拒（實得 ${JSON.stringify(r.data).slice(0, 200)}）`)
                 if (f.func.startsWith('apis.') && f.func !== 'apis.select') {
-                    assert.strictEqual(r.state, 'error', `${f.name} 未開放，應 invalid func（R-DC-1，行為不變）`)
-                    assert.strictEqual(r.msg, `invalid func[${f.func}]`, `${f.name} 應為 invalid func，不是其他執行或驗證錯誤`)
+                    assert.strictEqual(r.state, 'error', `${f.name} 未開放，應回錯誤（R-DC-1）`)
+                    assert.strictEqual(r.msg, 'can not find function', `${f.name}（${f.func}）應為找不到函數，不是其他執行或驗證錯誤`)
                     assert.deepStrictEqual(await S.getOps(), [], `${f.name} 未觸及 ORM`)
                 }
                 else if (f.func === '[sys:polling]') {
@@ -240,17 +240,19 @@ describe('api-connGate (資料通道連線閘: token 認證＋部署方 verifyCl
             assert.ok(!(await S.list()).some((v) => v.name === 'nonadmin-write'), '零寫入') //S.list 以 sys 讀取，會多一筆鉤子記錄，故置於記錄斷言之後
         })
 
-        it('tokVTruthy（鉤子回 1，truthy 非 true）→ 連線閘與登入檢查同一判定（falsy 才拒）：兩處皆通過', async function() {
+        //R-CHECK-01（ADR-065）翻轉原案「falsy 才拒」：回傳非布林之真值者同樣拒絕
+        it('tokVTruthy（鉤子回 1，truthy 非 true）→ 連線閘與登入檢查同一判定（只有恰為 true 才通過）：兩處皆拒、ORM 零操作', async function() {
             await S.getVerifyCalls(true)
+            await S.getOps(true)
             let r1 = await callFun(S.base, 'tokVTruthy', 'getApisList', [])
-            assert.strictEqual(r1.state, 'success', `資料通道應通過（實得 ${JSON.stringify(r1.data).slice(0, 200)}）`)
+            assert.ok(isDenied(r1), `資料通道應被拒（實得 ${JSON.stringify(r1.data).slice(0, 200)}）`)
             let r2 = await (await fetch(`${S.base}/api/getUserByToken?token=tokVTruthy`)).json()
-            assert.strictEqual(r2.state, 'success', '登入檢查同樣通過（兩處同一判定）')
+            assert.deepStrictEqual(r2, { state: 'error', msg: 'errUserNoPermission' }, '登入檢查同樣拒絕（兩處同一判定）')
             assert.deepStrictEqual(await S.getVerifyCalls(), [
-                { userId: 'id-vtruthy', from: 'main' }, //連線閘
-                { userId: 'id-vtruthy', from: 'main' }, //執行身分（C3）
+                { userId: 'id-vtruthy', from: 'main' }, //連線閘即拒，未進執行身分
                 { userId: 'id-vtruthy', from: 'getUserByToken' },
             ])
+            assert.deepStrictEqual(await S.getOps(), [])
         })
 
         it('tokNoEmail（使用者欄位不齊）→ 認證即失敗，permission denied，鉤子零呼叫、ORM 零操作', async function() {

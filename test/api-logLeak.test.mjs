@@ -332,6 +332,13 @@ describe('api-logLeak (console 診斷不輸出資料值：以含識別值之測�
             noSecret('REQ-015', seg)
         })
 
+        it('REQ-020 POST /syncAndReplaceTabs，token 為重複參數（陣列，含識別值）→ errTokenNoPermission；console 印逐項遮罩後之權杖', async function() {
+            let { seg, r } = await doReq(() => postSync(`token=${SECRET}&token=x&keyTable=apis`, '{}'), '[API]syncAndReplaceTabs/check token: invalid token')
+            assert.strictEqual(r.msg, 'errTokenNoPermission')
+            assert.ok(seg.includes('Z...7(len=14)') && seg.includes('(len=1)'), `重複之 token 應逐項經 maskDiagToken（實得 ${seg.slice(0, 300)}）`)
+            noSecret('REQ-020', seg)
+        })
+
         //資料通道連線閘（verifyConn）：Authorization 非 Bearer 方案（識別值）、本體 __sysToken__ 為識別值、授權拒絕；console 只印固定詞彙與遮罩後之權杖
         it('REQ-016 POST /api/main，Authorization 為 Basic ＋ 識別值 → permission denied；console 不含識別值', async function() {
             let { seg, r } = await doReq(() => postMain(base, 'x', { func: 'getWebInfor', input: { __sysInputArgs__: [], __sysToken__: 'sys' } }, { Authorization: `Basic ${SECRET}` }), 'invalid token')

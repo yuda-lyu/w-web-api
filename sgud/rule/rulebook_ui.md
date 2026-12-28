@@ -12,6 +12,12 @@
 | 元件顏色 prop 以色碼給定並註明對應之設計變數(政策同 ADR-031 第 7 項「一律給 hex」: 元件之 `convertColor` 查不到色名時原樣回傳, 但 `white` / `transparent` 等會被攔; 會對顏色做運算之 prop 如 `WButtonCircle` 開陰影時以 `backgroundColor` 算陰影色亦須色碼; 既有 `LayoutContent` 之 `WTree` `'var(--c-1)'` 屬原樣回傳之例). 本區色碼對應 `--bg-1 #ffffff` / `--bg-3 #eceef1` / `--c-1 #1b1b1b` / `--c-2 #6b7280` | `Layout.vue` 漢堡按鈕與選單圖示 | 已套 | Grep `:\w*[Cc]olor\w*="'var(--` 於 `src/`, 逐處確認該 prop 未參與顏色運算 |
 | 驗收: 11005 後端 serve 已含改動之 dist 後, `node tmp/probe-header-rwd.mjs api <scan\|boundary\|tooltip\|menu\|flip\|touch>`, 各段末行 SUMMARY fails=0 | — | 見 ADR-032 | 觸控段之前置操作一律 tap(混用滑鼠會使 tap 後多出 mouseleave 之假象) |
 
+## 佔位抽屜之浮動與並排(2026-12-28, ADR-065)
+
+| 規則 | 站點全集 | 判準 | 盤點指令 |
+|---|---|---|---|
+| `WDrawer` 給了 `autoSwitchToFloat` 者同給 `autoSwitchToFix`(否則浮動後拉寬視窗仍蓋住內容); `switchWidth` 取「抽屜寬 + 內容區最小寬」, 不取抽屜寬之倍數(倍數隨拖寬等比升高, 拖到最寬後再展開即成浮動) | `LayoutContent.vue` 之左側抽屜(唯一 `WDrawer` 站點; 內容區最小寬 416) | 已套 | Grep `<WDrawer` 於 `src/`(應 1 處); `e2e-display` E2E-026～028 |
+
 ## 計算高度之容器(2026-09-29)
 
 | 規則 | 站點全集 | 判準 | 盤點指令 |

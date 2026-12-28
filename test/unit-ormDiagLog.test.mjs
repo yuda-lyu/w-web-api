@@ -106,7 +106,7 @@ describe('unit-ormDiagLog (w-serv-orm funLog → srLog: 接線測試，遮罩與
             }
         })
 
-        it('ORMDIAG-005 close() 之後不再寫入（srLog.clear() 之後再呼叫 log 方法會使宿主終止）；close 前之寫入照常；不同呼叫點實例互不干擾', function() {
+        it('ORMDIAG-005 close() 之後不再寫入（srLog.clear() 之後之 log 不寫出）；close 前之寫入照常；不同呼叫點實例互不干擾', function() {
             let a = mkLog()
             let b = mkLog()
             let la = mkSite(a)
@@ -323,7 +323,7 @@ describe('unit-ormDiagLog (w-serv-orm funLog → srLog: 接線測試，遮罩與
             ])
         })
 
-        it('ORMDIAG-023 WWebApi 內每一處 srLog.clear() 之前都已 ormLog.close()（clear 之後再呼叫 log 方法會使宿主終止）；funLog 建立於 WServOrm 之前', function() {
+        it('ORMDIAG-023 WWebApi 內每一處 srLog.clear() 之前都已 ormLog.close()（clear 之後之 log 不寫出）；funLog 建立於 WServOrm 之前', function() {
             let reClear = /srLog\.clear\(\)/g
             let n = 0
             let m

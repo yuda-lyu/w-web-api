@@ -1,4 +1,5 @@
 import { parentPort } from 'worker_threads'
+import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
 import { scanFiles } from './staLogsCore.mjs'
 
 
@@ -14,7 +15,7 @@ parentPort.on('message', async (param) => {
     catch (err) {
         parentPort.postMessage({
             mode: 'error',
-            payload: String((err && err.message) || err),
+            payload: getErrorMessage(err),
         })
     }
 })

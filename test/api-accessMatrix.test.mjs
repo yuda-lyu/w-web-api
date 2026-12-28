@@ -1,5 +1,5 @@
 //api-accessMatrix：API 層存取矩陣（入口 × 呼叫者），以 dspec《w-web存取管控表》第三節 3.2 為驗收依據逐格斷言（任務 20261024182736，排程第 133 項 api-run01；缺口 A-1、A-2）。
-//目標存取表（C:\opensrcOper\dspec\w-web存取管控表.md §3.2；系統管理者之判準為 token 反查回來之 isAdmin，api 無自有使用者表）：
+//目標存取表（跨套件規格〈w-web存取管控表〉§3.2；系統管理者之判準為 token 反查回來之 isAdmin，api 無自有使用者表）：
 //- 入口 19 個：靜態檔 1、hapi 路由 3（GET /api/getUserByToken、GET /api/getApisList、POST /syncAndReplaceTabs）、資料通道 /api/main 之 10 個函數（kpFunExt 6、表 apis.select、系統函數 3）、通訊路由 5（ulctr、slc、dwgfn、dwgf、dw）
 //- 呼叫者 6 類：無（無 token：缺、空、重複、查無、逾期、非 Bearer 方案）、U（使用者 token・一般使用者）、A（使用者 token・系統管理者）、AU綁一般使用者（應用系統 token・使用者用途，反查回所綁一般使用者、isApp 'y'）、AU綁系統管理者（同，綁系統管理者）、AS（應用系統 token・系統服務用途，反查回 id 'app:<金鑰主鍵>'、isApp 'y'、isAdmin 'y'）
 //- 預期（EXPECT，字面值取自 dspec 表，不由實作衍生）：靜態檔六類皆 ✓；GET /api/getApisList 「無」✗、其餘 ✓；其餘 17 個入口「無」✗、U ✗、A ✓、AU 同所綁使用者（綁一般 ✗、綁系統管理者 ✓）、AS ✓
@@ -360,7 +360,8 @@ ENTRIES.push({
         let row = (await S.list('tokMxA')).find((x) => x.name === `sync-${c.userId}`)
         assert.ok(row, '匯入列已寫入')
         assert.strictEqual(row.userIdUpdate, c.userId, '稽核欄記錄呼叫者（AS 為 app:<金鑰主鍵>）')
-        assert.deepStrictEqual(await S.getVerifyAppCalls(), [{ userId: c.userId, from: 'syncAndReplaceTabs', isApp: c.isApp }], '部署方 verifyAppUser 照舊被呼叫（user, from）；反查之 isApp 隨使用者物件傳入')
+        let call = { userId: c.userId, from: 'syncAndReplaceTabs', isApp: c.isApp }
+        assert.deepStrictEqual(await S.getVerifyAppCalls(), [call, call], '部署方 verifyAppUser（user, from）於收取本體之前與處理函數內各被呼叫一次（R-SYNC-PREAUTH-01）；反查之 isApp 隨使用者物件傳入')
     },
     denied: async (c) => {
         let before = await snapshotBefore()
@@ -708,9 +709,15 @@ describe('api-accessMatrix (存取表 §3.2：19 入口 × 6 呼叫者類 = 114 
     //應用系統路由之 keyTable 與 srcKey 同步語意不變（不得改變）：系統管理者等級放行後仍受 keyTable 白名單與整批驗證約束
     describe('不變：系統管理者等級放行後之匯入語意（keyTable 白名單、srcKey 必填、不得送 id）', function() {
 
-        it('keyTable 非 apis → errKeyTableInvalid（等級檢查前即拒，與呼叫者等級無關）；只送 id 而無 srcKey → errRowInvalid；列帶 id → idNotAllowed', async function() {
+        it('keyTable 非 apis → 系統管理者等級得 errKeyTableInvalid，一般使用者與無效 token 得身分之錯誤鍵（先驗身分再驗參數，由回應不能得知 keyTable 是否有效）；只送 id 而無 srcKey → errRowInvalid；列帶 id → idNotAllowed', async function() {
             let r1 = await getJson(`${S.base}/syncAndReplaceTabs?token=tokMxAs&keyTable=users`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(syncBatch('kt')) })
             assert.deepStrictEqual({ state: r1.state, msg: r1.msg }, { state: 'error', msg: 'errKeyTableInvalid' })
+            for (let [token, msg] of [['tokMxU', 'errUserNotAdmin'], ['tokMxNone', 'errUserNotFound'], ['', 'errTokenNoPermission']]) {
+                for (let keyTable of ['users', 'apis', '']) {
+                    let r = await getJson(`${S.base}/syncAndReplaceTabs?token=${token}&keyTable=${keyTable}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(syncBatch('kt')) })
+                    assert.deepStrictEqual({ state: r.state, msg: r.msg }, { state: 'error', msg }, `token[${token}] keyTable[${keyTable}]`)
+                }
+            }
             let r2 = await getJson(`${S.base}/syncAndReplaceTabs?token=tokMxAs&keyTable=apis`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ group: 'mx-sync', rows: [{ id: 'only-id', name: 'n', url: 'http://t/n' }] }) })
             assert.deepStrictEqual({ state: r2.state, msg: r2.msg }, { state: 'error', msg: 'errRowInvalid' })
             let r3 = await getJson(`${S.base}/syncAndReplaceTabs?token=tokMxAs&keyTable=apis`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ group: 'mx-sync', rows: [{ srcKey: 'k-id', id: 'x', name: 'n', url: 'http://t/n' }] }) })

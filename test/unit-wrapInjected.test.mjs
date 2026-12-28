@@ -1,6 +1,7 @@
 //unit：server/wrapInjected.mjs——注入函數（getUserByToken／verifyClientUser／verifyAppUser）之唯一呼叫出口（W 契約；
 //w-web-sso tmp/sso-token-leak-全盤.md〈六〉「共用契約 W」）：上游同步拋錯或 reject 一律視同否定結果（回 failValue），
 //失敗描述只含 K 契約白名單 key，否則只含型別與 Error.name，絕不含原文。每條斷言對應契約之一句；ADR-033。
+//WRAP-009～014：檢查函數只收恰為 true 者（onlyTrue）與每次呼叫之時限（timeoutMs），R-CHECK-01、ADR-065；跨套件規格〈服務端之檢測原則〉D1。
 import assert from 'assert'
 import { wrapInjected, describeUpstream } from '../server/wrapInjected.mjs'
 
@@ -141,6 +142,121 @@ describe('unit-wrapInjected', function() {
         assert.deepStrictEqual(describeUpstream(404), { upstreamType: 'number', upstreamName: '' })
         assert.deepStrictEqual(describeUpstream([SECRET]), { upstreamType: 'array', upstreamName: '' })
         assert.deepStrictEqual(describeUpstream({ token: SECRET }), { upstreamType: 'object', upstreamName: '' })
+    })
+
+    //onlyTrue：非布林值一律視同失敗，警告只記型別
+    it('WRAP-009 onlyTrue：非布林之回傳（同步與 Promise）→ false，onFail 恰一次 { reason: notBoolean, upstreamType }', async function() {
+        for (let [v, type] of [[1, 'number'], [0, 'number'], ['true', 'string'], ['y', 'string'], ['', 'string'], [{}, 'object'], [[], 'array'], [null, 'null'], [undefined, 'undefined'], [new Error(SECRET), 'error'], [() => true, 'function']]) {
+            for (let fn of [() => v, async () => v]) {
+                let fails = []
+                let w = wrapInjected(fn, { failValue: false, onlyTrue: true, onFail: (info) => fails.push(info) })
+                assert.strictEqual(await w({ id: 'x' }, 'main'), false, type)
+                assert.deepStrictEqual(fails, [{ reason: 'notBoolean', upstreamType: type }])
+            }
+        }
+    })
+
+    it('WRAP-010 onlyTrue：true 通過、false 為一般之否決，皆不觸發 onFail；拋錯者之描述與未給 onlyTrue 時相同', async function() {
+        for (let v of [true, false]) {
+            for (let fn of [() => v, async () => v]) {
+                let fails = []
+                assert.strictEqual(await wrapInjected(fn, { failValue: false, onlyTrue: true, onFail: (info) => fails.push(info) })(), v)
+                assert.deepStrictEqual(fails, [])
+            }
+        }
+        let fails = []
+        assert.strictEqual(await wrapInjected(() => Promise.reject(new TypeError(SECRET)), { failValue: false, onlyTrue: true, onFail: (info) => fails.push(info) })(), false)
+        assert.deepStrictEqual(fails, [{ upstreamType: 'error', upstreamName: 'TypeError' }])
+    })
+
+    //timeoutMs：以短時限驗證，不等 10 秒
+    it('WRAP-011 timeoutMs：永不落定者於時限後回 failValue，onFail 恰一次 { reason: timeout }（查找與檢查兩種用法）', async function() {
+        for (let [failValue, onlyTrue] of [[null, false], [false, true]]) {
+            let fails = []
+            let r = await wrapInjected(() => new Promise(() => {}), { failValue, onlyTrue, timeoutMs: 20, onFail: (info) => fails.push(info) })('tok')
+            assert.strictEqual(r, failValue)
+            assert.deepStrictEqual(fails, [{ reason: 'timeout' }])
+        }
+    })
+
+    it('WRAP-012 逾時後才得到之結果捨棄：resolve true 不改變否決；reject 不成為未處理之拒絕，亦不再觸發 onFail', async function() {
+        let unhandled = []
+        let onUnhandled = (e) => {
+            unhandled.push(e)
+        }
+        process.on('unhandledRejection', onUnhandled)
+        try {
+            for (let late of ['resolve', 'reject']) {
+                let fails = []
+                let settle = null
+                let pm = new Promise((resolve, reject) => {
+                    settle = late === 'resolve' ? () => resolve(true) : () => reject(new Error(SECRET))
+                })
+                assert.strictEqual(await wrapInjected(() => pm, { failValue: false, onlyTrue: true, timeoutMs: 20, onFail: (info) => fails.push(info) })(), false)
+                settle()
+                await pm.catch(() => {}) //該結果已落定
+                await new Promise((resolve) => setImmediate(resolve)) //unhandledRejection 於微任務清空後發出
+                assert.deepStrictEqual(fails, [{ reason: 'timeout' }], late)
+            }
+            assert.deepStrictEqual(unhandled, [])
+        }
+        finally {
+            process.off('unhandledRejection', onUnhandled)
+        }
+    })
+
+    it('WRAP-013 注入函數自身以 code 為 TIMEOUT 之錯誤 reject → 記為上游失敗（型別與名稱），不記為本層逾時', async function() {
+        let fails = []
+        let r = await wrapInjected(() => Promise.reject(Object.assign(new Error('mine'), { code: 'TIMEOUT' })), { failValue: null, timeoutMs: 60000, onFail: (info) => fails.push(info) })()
+        assert.strictEqual(r, null)
+        assert.deepStrictEqual(fails, [{ upstreamType: 'error', upstreamName: 'Error' }])
+    })
+
+    it('WRAP-015 注入函數拋出之值描述不出者（message、name 之取值器拋錯）→ 仍回 failValue，記 upstreamType 為 unknown；已撤銷之 Proxy 記 object', async function() {
+        let e1 = new Error()
+        let e2 = new Error('x')
+        let get = () => {
+            throw new Error(SECRET)
+        }
+        Object.defineProperty(e1, 'message', { get })
+        Object.defineProperty(e2, 'name', { get })
+        let { proxy, revoke } = Proxy.revocable({}, {})
+        revoke()
+        for (let [bad, upstreamType] of [[e1, 'unknown'], [e2, 'unknown'], [proxy, 'object']]) {
+            let fnThrow = () => {
+                throw bad
+            }
+            for (let fn of [fnThrow, () => Promise.reject(bad)]) {
+                let fails = []
+                assert.strictEqual(await wrapInjected(fn, { failValue: false, onlyTrue: true, timeoutMs: 1000, onFail: (info) => fails.push(info) })(), false)
+                assert.deepStrictEqual(fails, [{ upstreamType, upstreamName: '' }])
+            }
+        }
+    })
+
+    it('WRAP-014 時限內落定者不留計時器，每次呼叫各別計時；未給 timeoutMs 者不起計時器', async function() {
+        let nTimer = () => process.getActiveResourcesInfo().filter((s) => s === 'Timeout').length
+        await new Promise((resolve) => setImmediate(resolve)) //mocha 於測試函數返回 Promise 之後才起自己之計時器，先讓出一輪再取基準
+        let n0 = nTimer()
+        let release = null
+        let pend = () => new Promise((resolve) => {
+            release = () => resolve(true)
+        })
+        let f = wrapInjected(pend, { failValue: false, onlyTrue: true, timeoutMs: 60000 })
+        assert.strictEqual(nTimer(), n0, '只包裝不呼叫者不起計時器')
+        for (let i = 0; i < 2; i++) {
+            let pm = f()
+            await new Promise((resolve) => setImmediate(resolve))
+            assert.strictEqual(nTimer(), n0 + 1, '等待中恰一個計時器')
+            release()
+            assert.strictEqual(await pm, true)
+            assert.strictEqual(nTimer(), n0, '落定後計時器已清除')
+        }
+        let pm = wrapInjected(pend, { failValue: false })()
+        await new Promise((resolve) => setImmediate(resolve))
+        assert.strictEqual(nTimer(), n0, '未給 timeoutMs 不計時')
+        release()
+        assert.strictEqual(await pm, true)
     })
 
 })

@@ -204,11 +204,13 @@
 015          組合 spec：method / url / headers·query 為有序鍵值對（僅 on 且鍵非空之列；重複鍵各自保留，mShare.kvRowsToPairs）/ body（原文字串；空白不帶；GET/HEAD 不帶）/ timeout 30000  [src/components/LayoutContentTest.vue:submitSend][src/plugins/mShare.mjs:kvRowsToPairs]
 016          呼叫後端 proxyRequest(spec)，reject 時落下方 .catch  [src/components/LayoutContentTest.vue:submitSend]
                  kpFunExt proxyRequest(userId, spec) → proxyRequestByUser：以「proxyRequest:<userId>」原子占位，同一使用者之請求處理中再送出即 reject('requestInProgress')、不送出（不排隊）；結束（含失敗）即釋放（ADR-034）  [server/WWebApi.mjs:proxyRequest][server/procProxy.mjs:proxyRequestByUser][server/lockSave.mjs:createLockSave]
+                 後端校驗 method（給了而非有效字串: reject('errReqMethodInvalid')）、timeout（大於 300000: reject('errReqTimeoutTooLong')；無效取 30000）、headers 與 query 之值（非文字、有限數字、布林值: reject('errReqParamInvalid')）  [server/procProxy.mjs:proxyRequest]
                  後端校驗 url（空或非 http(s)/非法 URL: reject('errReqUrlInvalid')）  [server/procProxy.mjs:proxyRequest]
-                 isAllowTarget（建構子 opt.isAllowTarget 接線；部署方自訂之網址層檢核；每一跳先於內建檢查）為否: srLog 'proxyRequest-target'（首跳，reason 為 isAllowTarget，不含網址；轉址跳記 'proxyRequest-redirect'）後 reject('errReqTargetNotAllowed')  [server/procProxy.mjs:isTargetAllowed][server/WWebApi.mjs:isAllowTarget]
+                 isAllowTarget（建構子 opt.isAllowTarget 接線；部署方自訂之網址層檢核；每一跳先於內建檢查）不為 true: srLog 'proxyRequest-target'（首跳，reason 為 isAllowTarget，未得出結果者為 isAllowTargetNotBoolean／isAllowTargetTimeout／isAllowTargetError，不含網址；轉址跳記 'proxyRequest-redirect' 並同帶 reason）後 reject('errReqTargetNotAllowed')  [server/procProxy.mjs:checkAllowTarget][server/WWebApi.mjs:isAllowTarget]
                  內建目標位址政策（opt.proxyAllowInternal／proxyAllowList；預設拒絕內網與本機位址，ADR-049）：每次連線前 targetPolicy.checkUrl 檢查 IP 字面值與 localhost 名稱，不通過 throw 帶 errKey 'errReqTargetNotAllowed'（srLog 'proxyRequest-target'：reason 為 internalAddress／internalName、hop 為跳數，不含網址）；主機名於連線當下由 undici Agent 之 guarded lookup 解析並檢查全部結果（不通過即整次拒絕，通過者即連線所用之位址，不二次解析；reason 為 resolvedInternal）  [server/procProxy.mjs:proxyRequest,getDispatcher][server/proxyTargetPolicy.mjs:createTargetPolicy,createGuardedLookup]
                  標頭（物件或鍵值對）→ Headers：剝除 host/content-length/hop-by-hop，重複鍵依 Fetch 標準合併（', '；cookie '; '）；query 逐對 append 併入 URL（重複鍵各自送達）；字串 body 轉位元組原封（不補 Content-Type）  [server/procProxy.mjs:toPairs,proxyRequest]
                  undici fetch（套件 undici 之 fetch 與 Agent，ADR-049）送出（4xx/5xx 不 throw；整條轉址鏈共用一個 AbortSignal.timeout；redirect:'manual' 手動跟隨：每跳重驗 isAllowTarget 與內建位址政策、301/302 之 POST 與 303 改 GET 並丟 body 與 content-* 標頭、307/308 保留、跨來源剝除 Authorization、上限 20 跳、3xx 無 Location 視為最終回應；轉址鏈之拒絕 srLog 'proxyRequest-redirect' 後 reject 對應 err-key）  [server/procProxy.mjs:proxyRequest]
+                 收取回應本體：邊收邊計數（解壓縮後），超過 opt.proxyMaxBytes（預設 50 MiB）即中止並 reject('errProxyResponseTooLarge')  [server/procProxy.mjs:readText]
                  成功: text 可 parse 者回物件否則原文；resolve { status, statusText, headers, data, durationMs }  [server/procProxy.mjs:proxyRequest]
                  fetch 例外（timeout/DNS/連線拒絕/受限標頭）: srLog.error 記錄真實訊息與 cause（不回前端）後 reject('errProxyRequestFailed')  [server/procProxy.mjs:proxyRequest]
 017          .then: res=回應、okSend=true  [src/components/LayoutContentTest.vue:submitSend]
@@ -249,6 +251,7 @@
 | 建構器 | 找 `reqSend` / `reqUrlPlaceholder` / `reqQuery` / `reqHeaders` / `reqBody` / `reqAddRow`、`colOn` / `colKey` / `colValue` | addr-bar、kv-table 表頭/欄 | 每元素一鍵；表頭欄位不換行 |
 | 回應區 | 找 `resEmpty` / `resTitle` / `resTime` / `resHeaders` / `resBody` | 回應面板 | 空狀態、各區段標題各一鍵 |
 | URL 空 | 找 `valRequired` | err-bar inline | 一鍵 |
+| 代發請求之參數或回應超過限制 | 找 `errReqMethodInvalid` / `errReqParamInvalid` / `errReqTimeoutTooLong` / `errProxyResponseTooLarge` | err-bar inline（經 `$transErr`）；前三者 UI 不可達——方法取自既有 API、值皆為文字、timeout 固定 30000，僅直接呼叫資料通道者會收到；末者於目標回應過大時可達 | 每種原因一鍵（ADR-065） |
 | 兜底錯誤 | 找 `anUnexpectedErrorOccurred` | showCheckYes modal（type:'error'，先關 loading） | 一鍵 |
 | 同一使用者之請求處理中再送出 | 找 `requestInProgress` | err-bar inline（經 `$transErr`）；UI 不可達——前端 `runSubmit('proxyRequest')` 先擋，僅 API 直打之並行會收到此 key | 一鍵（ADR-034） |
 
@@ -294,6 +297,7 @@
 - **邊界**：
   - URL 空短路不打網路；非 http(s) 或 not-allowed（含內建目標位址政策之預設拒絕內網與本機位址）由後端 reject。
   - body 僅非 GET/HEAD 顯示與送出。
+  - 代發之 timeout 上限 300000 毫秒，超過者拒絕而非截短；回應本體上限 `opt.proxyMaxBytes`（預設 50 MiB，解壓縮後計），超過者停止接收、不顯示部分內容（ADR-065）。
 - **契約**：
   - 高頻/跨域請求一律經後端 proxy（繞過 CORS）；前端不直接打目標；proxy 以 Node 內建 fetch 實作（ADR-029）。
   - **請求內容原文送出**：字串 body 以位元組原封送達，不解析、不驗證、不代換、不補 Content-Type；空白則不帶 body；GET/HEAD 不帶（對標 Scalar api-client / Postman raw 模式；ADR-029）。

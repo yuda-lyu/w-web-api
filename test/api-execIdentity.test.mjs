@@ -1,4 +1,4 @@
-//api-execIdentity：資料通道之「執行身分」完整驗證（C3，ADR-050，R-EXECID-01；跨套件規格 C:\opensrcOper\dspec\w-web呼叫者身分驗證.md 規則 4）。
+//api-execIdentity：資料通道之「執行身分」完整驗證（C3，ADR-050，R-EXECID-01；跨套件規格〈w-web呼叫者身分驗證〉規則 4）。
 //背景：資料通道只傳遞 token，兩處各帶一個——連線閘驗 Authorization 標頭之 token（verifyConn）、函數執行前 w-serv-webdata 以請求本體之 __sysToken__ 呼叫
 //getUserIdByToken 取得 userId。兩者可為不同值、框架不比對；w-serv-orm 1.1.10 起亦不做使用者檢查，故「反查使用者」即驗證身分之步驟，屬本套件之責：
 //getUserIdByToken 須與連線閘同等完整（token 認證＋部署方 verifyClientUser(user, 'main')），拒絕即不執行函數、零寫入。
@@ -175,7 +175,7 @@ describe('api-execIdentity (資料通道執行身分: getUserIdByToken 與連線
                 assert.strictEqual(r.state, 'success', `${f.name}（實得 ${r.raw.slice(0, 200)}）`)
             }
             let r = await post('tokA', 'tokA', 'nope')
-            assert.strictEqual(r.msg, 'invalid func[nope]', '放行者呼叫不存在之函數 → 函數層錯誤（被拒者則先被身分檢查擋下）')
+            assert.strictEqual(r.msg, 'can not find function', '放行者呼叫不存在之函數 nope → 函數層錯誤（被拒者則先被身分檢查擋下）')
         })
     })
 
@@ -197,11 +197,11 @@ describe('api-execIdentity (資料通道執行身分: getUserIdByToken 與連線
             assert.strictEqual(row.userIdUpdate, 'id-for-adminA')
         })
 
-        it('部署方鉤子回 truthy 非 true 之值：本體 tokVTruthy（鉤子回 1）→ 執行，userIdUpdate 為其 id（falsy 才拒，與連線閘、登入檢查同一判定）', async function() {
+        //R-CHECK-01（ADR-065）翻轉原案「falsy 才拒」
+        it('部署方鉤子回 truthy 非 true 之值：本體 tokVTruthy（鉤子回 1）→ 函數不執行、固定 key errUserIdMissing、庫內無此列（只有恰為 true 才通過，與連線閘、登入檢查同一判定）', async function() {
             let r = await post('tokA', 'tokVTruthy', 'saveApi', [rowOf('execid-tokVTruthy')])
-            assert.strictEqual(r.state, 'success', `tokVTruthy ${JSON.stringify(r.msg)}`)
-            let row = (await S.list('tokA')).find((x) => x.name === 'execid-tokVTruthy')
-            assert.strictEqual(row.userIdUpdate, 'id-vtruthy', 'tokVTruthy')
+            assert.deepStrictEqual({ state: r.state, msg: r.msg }, { state: 'error', msg: 'errUserIdMissing' })
+            assert.ok(!(await S.list('tokA')).some((x) => x.name === 'execid-tokVTruthy'))
         })
 
         //R-ADMINONLY-01（api-run01，使用者 2026-10-24 裁示：不管部署方怎麼安排，套件自己限系統管理者）：本體 token 之使用者須 isAdmin 'y'，部署方鉤子放行也不行

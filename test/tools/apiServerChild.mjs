@@ -3,6 +3,7 @@
 //不碰專案 ./db、11005 與 dist。以 IPC 接收控制訊息: 設定 ORM 人為延遲、取操作記錄、停止。
 //SlowOrm 包裝 WOrm(依賴注入之接縫, 不改 src): 可對 select／save／del／insert／delAll 加人為延遲, 並記錄各操作之起訖時間與目標,
 //供測試以人為延遲驗證「比對與寫入間插不進他人寫入」(多人同時編輯規格 V14、外部匯入 I11)。
+//檢查函數之回傳情境(api-accessRoute 用; R-CHECK-01): IPC 'hook' 設定 { getUser, verifyClient, verifyApp, allowTarget } 為 KINDS 之名稱, '' 為照下列使用者情境; optJson 之 useAllowTarget 為 true 時給 opt.isAllowTarget。
 //argv: [port, dbName, optJson?]（optJson 為額外之 WWebApi opt, 如 {"lockExternalRows":"n"}; 未給＝預設）
 import path from 'path'
 import { pathToFileURL } from 'url'
@@ -22,6 +23,19 @@ let delays = { select: 0, save: 0, del: 0, insert: 0, delAll: 0 }
 let fails = {}
 //failItems: 人為注入「逐筆 ok:0 但不 reject」(R18)——failItems[op] = { n: 剩餘次數, index: 失敗之筆序 }; 該筆不寫入、其餘筆照常寫入（部分寫入情境）, 回傳該 ORM 契約之結果形狀但該筆 ok 為 0
 let failItems = {}
+//badRows: 人為注入「讀回之列有拋錯之欄位」——badRows[op] 為剩餘次數, 該次結果各列之 isActive 改為拋錯之取值器（非預期例外之對外鍵: api-accessRoute AR-006）
+let badRows = {}
+let mkBadRow = (row) => {
+    let o = { ...row }
+    Object.defineProperty(o, 'isActive', {
+        enumerable: true,
+        configurable: true,
+        get() {
+            throw new RangeError('SYNTH-ROW-SECRET-FOR-TEST')
+        },
+    })
+    return o
+}
 let ops = []
 let t00 = Date.now()
 let sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -82,7 +96,12 @@ function SlowOrm(opt) {
                     rec.inj = 'item' //操作記錄標示本次為逐筆 ok:0 注入（測試據此證明注入確實命中, 非空轉）
                     return await runFailItem(orig, m, args, k || 0)
                 }
-                return await orig(...args)
+                let r = await orig(...args)
+                if (badRows[m] > 0 && Array.isArray(r)) {
+                    badRows[m]--
+                    return r.map(mkBadRow)
+                }
+                return r
             }
             finally {
                 rec.t1 = Date.now() - t00
@@ -273,7 +292,38 @@ let verifyClient = (user, from) => {
     return user.isAdmin === 'y'
 }
 
-let inst = WWebApi(SlowOrm, path.resolve('./db'), dbName, getUserByToken, verifyClient, verify, { serverPort: port, logFd: path.resolve('./logs'), ...optExtra })
+//KINDS: 檢查函數之回傳情境; hang 為永不落定
+let KINDS = {
+    true: () => true,
+    false: () => false,
+    one: () => 1,
+    zero: () => 0,
+    strTrue: () => 'true',
+    strY: () => 'y',
+    strEmpty: () => '',
+    obj: () => ({}),
+    arr: () => [],
+    null: () => null,
+    undefined: () => undefined,
+    throw: () => {
+        throw new Error('SYNTH-HOOK-SECRET-FOR-TEST')
+    },
+    hang: () => new Promise(() => {}),
+}
+let hooks = { getUser: '', verifyClient: '', verifyApp: '', allowTarget: '' }
+//slow: 等 900 毫秒後照使用者情境回傳(api-accessRoute 之 checkTimeoutMs 為 1500: 單一函數不逾時, 兩個依序則逾時)
+let withHook = (key, fn) => (...args) => {
+    if (hooks[key] === 'slow') {
+        return sleep(900).then(() => fn(...args))
+    }
+    return hooks[key] === '' ? fn(...args) : KINDS[hooks[key]]()
+}
+let { useAllowTarget, ...optWWebApi } = optExtra
+if (useAllowTarget === true) {
+    optWWebApi.isAllowTarget = withHook('allowTarget', () => true)
+}
+
+let inst = WWebApi(SlowOrm, path.resolve('./db'), dbName, withHook('getUser', getUserByToken), withHook('verifyClient', verifyClient), withHook('verifyApp', verify), { serverPort: port, logFd: path.resolve('./logs'), ...optWWebApi })
 inst.on('error', (err) => {
     console.log('[child] error', String(err && err.message ? err.message : err).slice(0, 200))
 })
@@ -293,6 +343,14 @@ process.on('message', async (msg) => {
     }
     else if (msg.cmd === 'failItems') {
         failItems = JSON.parse(JSON.stringify(msg.value || {}))
+        process.send({ id: msg.id, ok: true })
+    }
+    else if (msg.cmd === 'chdir') {
+        process.chdir(path.resolve(msg.value)) //相對路徑之選項（如 logFd './logs'）自此指到他處
+        process.send({ id: msg.id, ok: true })
+    }
+    else if (msg.cmd === 'badRows') {
+        badRows = { ...msg.value }
         process.send({ id: msg.id, ok: true })
     }
     else if (msg.cmd === 'wipe') {
@@ -332,6 +390,14 @@ process.on('message', async (msg) => {
             verifyAppCalls = []
         }
         process.send({ id: msg.id, ok: true, value: r })
+    }
+    else if (msg.cmd === 'hook') {
+        hooks = { getUser: '', verifyClient: '', verifyApp: '', allowTarget: '', ...msg.value }
+        process.send({ id: msg.id, ok: true })
+    }
+    else if (msg.cmd === 'routes') {
+        let server = await inst.getServer()
+        process.send({ id: msg.id, ok: true, value: server.table().map((v) => ({ method: v.method.toUpperCase(), path: v.path })) })
     }
     else if (msg.cmd === 'now') {
         process.send({ id: msg.id, ok: true, value: Date.now() - t00 })

@@ -7,12 +7,12 @@ import { LOG_ERR_OPT } from './srLog.mjs'
 /**
  * procOrm／ORM 之失敗轉為語系鍵(R-ERR-1, ADR-038)
  *
- * w-serv-orm 之 procOrm 失敗時 reject 英文訊息字串(如 'failed to save data: id[...]', 1.1.8 起), 直呼 ORM(woItems)者則可能 reject Error;
+ * w-serv-orm 之 procOrm 失敗時 reject 英文訊息字串(如 'failed to save data: data[N]', N 為列位置), 直呼 ORM(woItems)者則可能 reject Error;
  * 兩者皆不是本套件之語系鍵, 原樣交出會使前端 $transErr 只能回退 anUnexpectedErrorOccurred、外部呼叫端收到非 key 之字串(CLAUDE.md「錯誤一律回 key」).
  * 故於呼叫 ORM 處以 .catch(ormFail(...)) 改回語系鍵: 寫入類(save/insert/del/delAll)→ 'saveWriteFail'(同 w-web-sso 用語: 部分變更可能已生效)、
  * 讀取類(select)→ 'getDataError'; srLog 之 orm 欄只記錯誤摘要供查因.
  * 只用於 ORM 呼叫之 .catch: 本套件自身之 key(如 lockSave 之 saveInProgress)不經此處, 故不需辨識「已是語系鍵」.
- * 記錄規則(dspec〈診斷輸出與遮罩〉D6, ADR-064): 錯誤原文不寫(w-serv-orm 之英文訊息含資料列主鍵, 後端錯誤可含欄位值), 只寫 getDiagBriefErr 摘要(型別與白名單代碼, 字串拒絕值為 '(string)');
+ * 記錄規則(dspec〈診斷輸出與遮罩〉D6, ADR-064): 錯誤原文不寫(後端與資料庫之錯誤可含主鍵與欄位值), 只寫 getDiagBriefErr 摘要(型別與白名單代碼, 字串拒絕值為 '(string)');
  * 失敗之筆數與列位置另由 w-serv-orm 之診斷(event 'orm-diag', R-ORMDIAG-01)記錄.
  *
  * @param {Object} opt 輸入設定物件
