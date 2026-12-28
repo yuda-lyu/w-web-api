@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WWebApi.html">WWebApi</a></li></ul><h3>Global</h3><ul><li><a href="global.html#applyDeletedRow">applyDeletedRow</a></li><li><a href="global.html#applySavedRow">applySavedRow</a></li><li><a href="global.html#checkRowIds">checkRowIds</a></li><li><a href="global.html#createGuardedLookup">createGuardedLookup</a></li><li><a href="global.html#createLockSave">createLockSave</a></li><li><a href="global.html#createRecentRows">createRecentRows</a></li><li><a href="global.html#createTargetPolicy">createTargetPolicy</a></li><li><a href="global.html#fmtVars">fmtVars</a></li><li><a href="global.html#getExternalChanged">getExternalChanged</a></li><li><a href="global.html#getExternalGroups">getExternalGroups</a></li><li><a href="global.html#getLockExternalRows">getLockExternalRows</a></li><li><a href="global.html#getOptDataChannel">getOptDataChannel</a></li><li><a href="global.html#isBlockedByExternalGroup">isBlockedByExternalGroup</a></li><li><a href="global.html#isBlockedTargetError">isBlockedTargetError</a></li><li><a href="global.html#isExternalRow">isExternalRow</a></li><li><a href="global.html#isInternalAddress">isInternalAddress</a></li><li><a href="global.html#isMixedRow">isMixedRow</a></li><li><a href="global.html#isValidGroupValue">isValidGroupValue</a></li><li><a href="global.html#normGroup">normGroup</a></li><li><a href="global.html#ormFail">ormFail</a></li><li><a href="global.html#parseAllowInternal">parseAllowInternal</a></li><li><a href="global.html#parseTimeLength">parseTimeLength</a></li><li><a href="global.html#pickLocalFields">pickLocalFields</a></li><li><a href="global.html#resolveShellWorker">resolveShellWorker</a></li><li><a href="global.html#submitGuard">submitGuard</a></li><li><a href="global.html#summarizeExternal">summarizeExternal</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WWebApi.html">WWebApi</a></li></ul><h3>Global</h3><ul><li><a href="global.html#applyDeletedRow">applyDeletedRow</a></li><li><a href="global.html#applySavedRow">applySavedRow</a></li><li><a href="global.html#checkRowIds">checkRowIds</a></li><li><a href="global.html#createErrOut">createErrOut</a></li><li><a href="global.html#createGuardedLookup">createGuardedLookup</a></li><li><a href="global.html#createLockSave">createLockSave</a></li><li><a href="global.html#createRecentRows">createRecentRows</a></li><li><a href="global.html#createTargetPolicy">createTargetPolicy</a></li><li><a href="global.html#fmtVars">fmtVars</a></li><li><a href="global.html#getExternalChanged">getExternalChanged</a></li><li><a href="global.html#getExternalGroups">getExternalGroups</a></li><li><a href="global.html#getLockExternalRows">getLockExternalRows</a></li><li><a href="global.html#getOptDataChannel">getOptDataChannel</a></li><li><a href="global.html#isBlockedByExternalGroup">isBlockedByExternalGroup</a></li><li><a href="global.html#isBlockedTargetError">isBlockedTargetError</a></li><li><a href="global.html#isExternalRow">isExternalRow</a></li><li><a href="global.html#isInternalAddress">isInternalAddress</a></li><li><a href="global.html#isMixedRow">isMixedRow</a></li><li><a href="global.html#isValidGroupValue">isValidGroupValue</a></li><li><a href="global.html#normGroup">normGroup</a></li><li><a href="global.html#ormFail">ormFail</a></li><li><a href="global.html#parseAllowInternal">parseAllowInternal</a></li><li><a href="global.html#parseTimeLength">parseTimeLength</a></li><li><a href="global.html#pickLocalFields">pickLocalFields</a></li><li><a href="global.html#resolveShellWorker">resolveShellWorker</a></li><li><a href="global.html#submitGuard">submitGuard</a></li><li><a href="global.html#summarizeExternal">summarizeExternal</a></li><li><a href="global.html#toOutKey">toOutKey</a></li></ul>
     
 </nav>
 
@@ -53,7 +53,6 @@ import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import ispint from 'wsemi/src/ispint.mjs'
-import isErr from 'wsemi/src/isErr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import cint from 'wsemi/src/cint.mjs'
 import strleft from 'wsemi/src/strleft.mjs'
@@ -65,6 +64,7 @@ import fsIsFile from 'wsemi/src/fsIsFile.mjs'
 import replace from 'wsemi/src/replace.mjs'
 import cacheSt from 'wsemi/src/cacheSt.mjs'
 import evEmit from 'wsemi/src/evEmit.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import genDiagFunLog from 'wsemi/src/genDiagFunLog.mjs'
 import getDiagShape from 'wsemi/src/getDiagShape.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
@@ -74,15 +74,16 @@ import WServOrm from 'w-serv-orm/src/WServOrm.mjs'
 import { SAFE_KEYS } from 'w-serv-orm/src/safeKeys.mjs'
 import checkOptRemoved from 'w-serv-orm/src/checkOptRemoved.mjs'
 import procLang from './procLang.mjs'
-import procProxy from './procProxy.mjs'
+import procProxy, { DEF_PROXY_MAX_BYTES, calcProxyMaxMs } from './procProxy.mjs'
 import createTargetPolicy from './proxyTargetPolicy.mjs'
 import procApis from './procApis.mjs'
 import createSyncApis from './syncApis.mjs'
 import createLockSave from './lockSave.mjs'
 import getLockExternalRows from './getLockExternalRows.mjs'
 import staEvent from './staLogs/staEvent.mjs'
-import srLogInit, { logResKey } from './srLog.mjs'
-import { wrapInjected } from './wrapInjected.mjs'
+import srLogInit, { logResKey, LOG_ERR_OPT } from './srLog.mjs'
+import { wrapInjected, DEF_CHECK_TIMEOUT_MS } from './wrapInjected.mjs'
+import createErrOut from './outKey.mjs'
 import getOptDataChannel from './getOptDataChannel.mjs'
 import { pickLoginUser } from './pickLoginUser.mjs'
 import ds from '../src/schema/index.mjs'
@@ -98,9 +99,9 @@ import ds from '../src/schema/index.mjs'
  * @param {Function} WOrm 輸入資料庫ORM函數
  * @param {String} url 輸入資料庫連線字串，例如w-orm-lmdb為'./db'，或w-orm-mongodb為'mongodb://username:password@$127.0.0.1:27017'
  * @param {String} db 輸入資料庫名稱字串
- * @param {Function} getUserByToken 輸入處理函數，函數會傳入使用者token，通過此函數處理後並回傳使用者資訊物件，並至少須提供'id'、'email'、'name'、'isAdmin'欄位，且'isAdmin'限輸入'y'或'n'。本套件無自有使用者表，以此處所回之'isAdmin'判定系統管理者：'y'為系統管理者，'n'為一般使用者。API管理後台（登入檢查GET /api/getUserByToken與全部資料通道，含kpFunExt、表select、系統函數與上傳下載）只限系統管理者，非系統管理者一律被拒（後台登入檢查回固定錯誤鍵'errUserNotAdmin'；資料通道之連線閘回permission denied、請求本體__sysToken__為非系統管理者回'errUserIdMissing'，函數皆不執行；1.1.17起，見README Upgrade Notes）；一般使用者僅可用GET /api/getApisList?token=取得啟用中API之公開欄位清單。應用系統入口POST /syncAndReplaceTabs同樣以此處所回之'isAdmin'判定等級（1.1.18起，須為系統管理者，且使用者物件須通過與瀏覽端相同之欄位檢查，見README Upgrade Notes）。使用者物件可另提供'isApp'欄位：'y'表示此token為應用系統token之反查結果（使用者用途回所綁使用者之實際資料、系統服務用途回虛擬身分，如id為'app:&lt;金鑰主鍵>'且'isAdmin'為'y'），其餘為'n'或不給；本套件不據以判斷等級（等級只看'isAdmin'），僅隨使用者物件之拷貝原樣交給verifyClientUser與verifyAppUser供您區分。後台登入檢查GET /api/getUserByToken成功時只回'id'、'name'、'email'、'isAdmin'四個欄位（不原樣回傳此處所回之物件，password、description、isApp等不會出現於回應）。拋錯、reject或回傳非物件視同查無使用者
- * @param {Function} verifyClientUser 輸入驗證瀏覽使用者身份之處理函數，函數會傳入使用者資訊物件之拷貝與入口名from字串，通過此函數識別後回傳布林值，允許使用者回傳true，反之回傳false。瀏覽端以token進入之入口皆會呼叫（外部應用入口POST /syncAndReplaceTabs改走verifyAppUser，前端靜態檔為公開）：登入檢查GET /api/getUserByToken（from為'getUserByToken'）、一般使用者取API清單GET /api/getApisList（from為'getApisList'），以及資料通道（kpFunExt、表select、系統函數與上傳下載，連線閘verifyConn，from為w-converhp之入口名：'main'、'upload-controller'、'upload-slice'、'download-get-filename'、'download-get-file'、'download'；1.1.16起，見README Upgrade Notes）。拋錯、reject或回傳falsy值皆視同拒絕。本套件已自行限制後台與資料通道只限系統管理者（getUserByToken所回之isAdmin為'y'者；此檢查在本函數之後，故本函數只能再收緊、不能放寬），本函數不必再以isAdmin判斷；可用來依from或自有名單再收緊，例如只放行'getUserByToken'與'main'，或排除特定帳號。政策若只允許部分入口，請依from區分
- * @param {Function} verifyAppUser 輸入驗證應用程序使用者身份之處理函數，函數會傳入使用者資訊物件之拷貝與入口名from字串（目前只有外部匯入POST /syncAndReplaceTabs，from為'syncAndReplaceTabs'），通過此函數識別後回傳布林值，允許使用者回傳true，反之回傳false。拋錯、reject或回傳falsy值皆視同拒絕。1.1.18起本套件已自行要求應用系統路由之呼叫者為系統管理者等級（getUserByToken所回之isAdmin為'y'者，即使用者token之系統管理者、綁定系統管理者之應用系統token、不綁使用者之系統服務用途應用系統token；綁定一般使用者者與一般使用者被拒），並要求使用者物件欄位齊備（'id'、'email'、'name'、'isAdmin'，與瀏覽端同一檢查）；此檢查在本函數之後，故本函數只能再收緊、不能放寬，不必再以isAdmin判斷
+ * @param {Function} getUserByToken 輸入處理函數，函數會傳入使用者token，通過此函數處理後並回傳使用者資訊物件，並至少須提供'id'、'email'、'name'、'isAdmin'欄位，且'isAdmin'限輸入'y'或'n'。本套件無自有使用者表，以此處所回之'isAdmin'判定系統管理者：'y'為系統管理者，'n'為一般使用者。API管理後台（登入檢查GET /api/getUserByToken與全部資料通道，含kpFunExt、表select、系統函數與上傳下載）只限系統管理者，非系統管理者一律被拒（後台登入檢查回固定錯誤鍵'errUserNotAdmin'；資料通道之連線閘回permission denied、請求本體__sysToken__為非系統管理者回'errUserIdMissing'，函數皆不執行；1.1.17起，見README Upgrade Notes）；一般使用者僅可用GET /api/getApisList?token=取得啟用中API之公開欄位清單。應用系統入口POST /syncAndReplaceTabs同樣以此處所回之'isAdmin'判定等級（1.1.18起，須為系統管理者，且使用者物件須通過與瀏覽端相同之欄位檢查，見README Upgrade Notes）。使用者物件可另提供'isApp'欄位：'y'表示此token為應用系統token之反查結果（使用者用途回所綁使用者之實際資料、系統服務用途回虛擬身分，如id為'app:&lt;金鑰主鍵>'且'isAdmin'為'y'），其餘為'n'或不給；本套件不據以判斷等級（等級只看'isAdmin'），僅隨使用者物件之拷貝原樣交給verifyClientUser與verifyAppUser供您區分。後台登入檢查GET /api/getUserByToken成功時只回'id'、'name'、'email'、'isAdmin'四個欄位（不原樣回傳此處所回之物件，password、description、isApp等不會出現於回應）。拋錯、reject、逾時（見opt.checkTimeoutMs）或回傳非物件視同查無使用者
+ * @param {Function} verifyClientUser 輸入驗證瀏覽使用者身份之處理函數，函數會傳入使用者資訊物件之拷貝與入口名from字串，通過此函數識別後回傳布林值，允許使用者回傳true，反之回傳false。瀏覽端以token進入之入口皆會呼叫（外部應用入口POST /syncAndReplaceTabs改走verifyAppUser，前端靜態檔為公開）：登入檢查GET /api/getUserByToken（from為'getUserByToken'）、一般使用者取API清單GET /api/getApisList（from為'getApisList'），以及資料通道（kpFunExt、表select、系統函數與上傳下載，連線閘verifyConn，from為w-converhp之入口名：'main'、'upload-controller'、'upload-slice'、'download-get-filename'、'download-get-file'、'download'；1.1.16起，見README Upgrade Notes）。只有恰為（或Promise解析為）true才通過，回傳其他值（含1、'y'等真值）、拋錯、reject或逾時（見opt.checkTimeoutMs）皆視同拒絕。本套件已自行限制後台與資料通道只限系統管理者（getUserByToken所回之isAdmin為'y'者；此檢查在本函數之後，故本函數只能再收緊、不能放寬），本函數不必再以isAdmin判斷；可用來依from或自有名單再收緊，例如只放行'getUserByToken'與'main'，或排除特定帳號。政策若只允許部分入口，請依from區分
+ * @param {Function} verifyAppUser 輸入驗證應用程序使用者身份之處理函數，函數會傳入使用者資訊物件之拷貝與入口名from字串（目前只有外部匯入POST /syncAndReplaceTabs，from為'syncAndReplaceTabs'；同一請求會呼叫兩次，收取請求本體之前與處理之前各一次；未通過者之本體不收取，回覆後即關閉連線，本體很大而仍在傳送之請求端可能只看到連線中斷），通過此函數識別後回傳布林值，允許使用者回傳true，反之回傳false。只有恰為（或Promise解析為）true才通過，回傳其他值（含1、'y'等真值）、拋錯、reject或逾時（見opt.checkTimeoutMs）皆視同拒絕。1.1.18起本套件已自行要求應用系統路由之呼叫者為系統管理者等級（getUserByToken所回之isAdmin為'y'者，即使用者token之系統管理者、綁定系統管理者之應用系統token、不綁使用者之系統服務用途應用系統token；綁定一般使用者者與一般使用者被拒），並要求使用者物件欄位齊備（'id'、'email'、'name'、'isAdmin'，與瀏覽端同一檢查）；此檢查在本函數之後，故本函數只能再收緊、不能放寬，不必再以isAdmin判斷
  * @param {Object} [opt={}] 輸入設定物件，預設{}。w-serv-orm 1.1.9 起移除之 useCheckUser、getUserById、useExcludeWhenNotAdmin 不再支援：未給、null 或 false 照常，給予其他值時建構即拋錯（訊息取自 w-serv-orm 之 checkOptRemoved）
  * @param {Integer} [opt.serverPort=11005] 輸入伺服器通訊port，須為1至65535之整數（可為數字字串），未給(undefined或null)時取預設11005，有給但無效時建構即拋錯'invalid opt.serverPort'，預設11005
  * @param {Object} [opt.webName={}] 輸入站台名稱物件，至少包含語系eng與cht鍵的名稱，預設{}
@@ -109,11 +110,13 @@ import ds from '../src/schema/index.mjs'
  * @param {String} [opt.subfolder=''] 輸入站台所在子目錄字串，提供站台位於內網採反向代理進行服務時，故需支援位於子目錄情形，預設''
  * @param {String} [opt.urlRedirect=''] 輸入錯誤時自動轉址字串，提供站台例如無法登入或驗證失敗時須自動轉址，預設''
  * @param {String} [opt.logFd='./logs'] 輸入log紀錄儲存位置字串（srLog 寫入與統計掃描共用），預設'./logs'
- * @param {String} [opt.logInterval='hr'] 輸入log紀錄檔案拆檔時長字串，可選'hr'或'day'，預設'hr'
- * @param {Integer} [opt.logNumKeep=null] 輸入log檔保留數上限正整數，超出者自最舊刪除，未給採w-syslog預設(hr模式365*24、day模式365)，預設null
- * @param {Function} [opt.isAllowTarget=null] 輸入測試分頁proxy之目標位址檢核函數（部署方自訂之網址層檢核），函數會傳入實際將送出之目標網址字串（首跳為query列併入後經URL正規化之網址、轉址跳為Location解析後之網址；首跳與轉址後每一跳皆會呼叫），可為同步或非同步函數，回傳（或Promise解析為）false即拒絕該請求（回err-key 'errReqTargetNotAllowed'），拋錯或reject視同拒絕（不外洩拋出之內容），預設null（不另限制）。與內建之內網與本機位址拒絕（opt.proxyAllowInternal、opt.proxyAllowList）並存時兩者皆須通過：每一跳先呼叫本函數，再做內建檢查；本函數回傳true不能放寬內建拒絕，內建之放行清單亦不繞過本函數
+ * @param {String} [opt.logInterval='hr'] 輸入log紀錄檔案拆檔時長字串，可選'hr'或'day'，給其他值取預設，預設'hr'
+ * @param {Integer} [opt.logNumKeep=null] 輸入log檔保留數上限，須為1至1000000000之整數（可為數字字串），超出者自最舊刪除，未給（含空字串）採w-syslog預設(hr模式365*24、day模式365)，有給但無效時建構即拋錯'invalid opt.logNumKeep: must be an integer from 1 to 1000000000'，預設null
+ * @param {Integer} [opt.checkTimeoutMs=10000] 輸入四個檢查函數（getUserByToken、verifyClientUser、verifyAppUser、opt.isAllowTarget）每次呼叫之時限，單位毫秒，須為1至2147483647之整數，無效時取預設，預設10000。逾時視同檢查失敗（查無使用者或不通過）並於後端log記一筆警告，其後才得到之結果捨棄。同一值亦交給w-serv-hapi作為連線檢查與執行身分檢查之時限。時限只對回傳Promise者有效：同步執行之函數（如同步讀檔、大量運算）執行期間無法中斷，請改寫為非同步
+ * @param {Function} [opt.isAllowTarget=null] 輸入測試分頁proxy之目標位址檢核函數（部署方自訂之網址層檢核），函數會傳入實際將送出之目標網址字串（首跳為query列併入後經URL正規化之網址、轉址跳為Location解析後之網址；首跳與轉址後每一跳皆會呼叫），可為同步或非同步函數，只有恰為（或Promise解析為）true才放行，回傳其他值（含1、'y'等真值與undefined）、拋錯、reject或逾時（見opt.checkTimeoutMs）一律拒絕該請求（回err-key 'errReqTargetNotAllowed'，不外洩拋出之內容；後端log之reason區分isAllowTarget、isAllowTargetNotBoolean、isAllowTargetError、isAllowTargetTimeout），未給(undefined或null)時不另限制，有給但不是函數時建構即拋錯'invalid opt.isAllowTarget: must be a function'，預設null。與內建之內網與本機位址拒絕（opt.proxyAllowInternal、opt.proxyAllowList）並存時兩者皆須通過：每一跳先呼叫本函數，再做內建檢查；本函數回傳true不能放寬內建拒絕，內建之放行清單亦不繞過本函數
  * @param {String} [opt.proxyAllowInternal='n'] 輸入測試分頁proxy是否關閉內建之內網與本機位址拒絕，可選'y'或'n'（亦接受true、false），預設'n'。預設（'n'）時代發請求之目標若為內網或本機位址一律拒絕（回err-key 'errReqTargetNotAllowed'，不回顯目標位址，並記srLog）：loopback（127.0.0.0/8、::1，含localhost名稱）、私有網段（10/8、172.16/12、192.168/16、fc00::/7）、鏈路本地（169.254/16、fe80::/10）、CGNAT（100.64/10）、未指定位址（0.0.0.0、::）、保留與文件與多播位址、IPv4映射或內嵌之IPv6（::ffff:127.0.0.1等，依其內嵌之IPv4判斷）等凡非全域單播之位址；依實際解析後之IP判斷（主機名於連線當下解析並檢查全部結果，連線所用之位址即檢查過之位址），轉址每一跳皆檢查。給'y'即整體關閉此拒絕（僅限部署於可信任網路、代發目標皆可信時）；給其他值建構即拋錯'invalid opt.proxyAllowInternal'。1.1.15及之前版本不限制目標，見README Upgrade Notes
  * @param {Array} [opt.proxyAllowList=[]] 輸入測試分頁proxy之內網與本機位址放行清單（調整內建拒絕之範圍），項為字串：IP（'127.0.0.1'、'::1'）、CIDR（'10.0.0.0/8'、'fd00::/8'）或主機名（'api.internal'，不分大小寫，不含port與萬用字元）。IP與CIDR涵蓋之位址不受內建拒絕（IPv4映射之IPv6亦以其IPv4比對）；主機名所列之主機其解析結果不受內建拒絕（含解析到內網，故只列可信之主機名）。公開位址不受此清單影響；此清單只放寬內建拒絕，不放寬opt.isAllowTarget。項不合法（非字串、格式錯誤）或非陣列時建構即拋錯'invalid opt.proxyAllowList'，預設[]
+ * @param {Integer} [opt.proxyMaxBytes=52428800] 輸入測試分頁proxy之回應本體上限，單位位元組（以gzip、br等解壓縮後計），須為1至4294967295之整數（可為數字字串），邊接收邊計數，超過即停止接收並回err-key 'errProxyResponseTooLarge'，有給但無效時建構即拋錯'invalid opt.proxyMaxBytes: must be an integer from 1 to 4294967295'，預設52428800（50 MiB）
  * @param {String} [opt.lockExternalRows='y'] 輸入後台是否不得動外部列（srcKey為非空字串，即經syncAndReplaceTabs由外部來源匯入之API）與外部管理之群組（group內存在外部列者），可選'y'或'n'，預設'y'。'y'時伺服端強制：外部列不可刪除（deleteExternalRowDenied）、不可改group與srcKey及外部擁有欄位（order、name、description、url、method、version、group、levels、keywords、state、creator、dataSource、mdInputParams、inputExample、mdOutputParams、outputExample；saveExternalRowChanged），本系統擁有欄位（tokens、testBaseUrl、authType、authConfigJson、defaultHeadersJson、defaultQueryJson、defaultBodyJson、contentType）仍可改；外部管理之群組不可由後台新增列，也不可把列改入該群組（saveExternalGroupDenied）；違規整次拒收、零寫入，前端同步顯示鎖頭、欄位唯讀、刪除鈕停用與說明。給'n'回到升版前行為（後台可改可刪外部列、可在外部管理之群組新增列，下次匯入以外部為主覆蓋或刪除）。外部匯入（syncAndReplaceTabs）不受此選項影響。升版後既有庫中srcKey為非空之列即視為外部列而唯讀，請先依README Upgrade Notes盤點（g_auditExternalRows.mjs）
  * @returns {Object} 系統函數收緊（1.1.19起，w-serv-hapi須^1.1.8）：資料通道之三個系統函數（[sys:getFuncList]、[sys:getTableTags]、[sys:polling]）中，本套件顯式只公開[sys:getFuncList]（sysFuncsPublic），[sys:getTableTags]與輪詢[sys:polling]須有效身分；框架預設三者皆公開，本套件不採預設。輪詢須於請求本體帶有效__sysToken__（新前端元件隨w-serv-hapi 1.1.8起自動帶登入後之token），已發布之舊前端建置檔之輪詢不帶token，升版後被拒，使用者須重新載入頁面（見README Upgrade Notes）。資料通道本就先經連線閘（只限系統管理者）與執行身分驗證（getUserIdByToken，對空或無效token拒絕），故[sys:getFuncList]雖列為公開，實際仍須有效身分。回傳w-serv-hapi之伺服器事件物件，可監聽error事件，並提供ready函數（回傳promise，啟動成功時resolve為hapi伺服器實體）、getServer與getInstWConverServer函數，以及stop函數：依序停止伺服器（w-serv-hapi之stop）、清除本套件之快取計時器、關閉各資料表ORM之連線、關閉後端log，可重複呼叫並回傳同一promise，之後不可再使用本實例。建構於資源建立後失敗時，已建立之資源於拋錯前釋放。資料通道只開放表操作select（同步用），寫入一律經kpFunExt之saveApi與deleteApi。本函數與參考部署皆不註冊process之unhandledRejection與uncaughtException監聽，未處理之rejection會依Node預設終止行程，宜由行程管理器重啟
  * @example
@@ -287,12 +290,11 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     }
 
 
-    //webName
-    let webName = get(opt, 'webName', {})
-
-
-    //webDescription
-    let webDescription = get(opt, 'webDescription', {})
+    //以下三鍵經 getOptReader 讀取（R-OPT-01，ADR-065），亦須於任何副作用之前：isAllowTarget、proxyMaxBytes 給了而無效即拋錯，不退回預設（目標檢核寫錯而不生效、上限寫錯而變大皆不得無聲）
+    let rd = getOptReader('w-web-api', opt)
+    let isAllowTarget = rd.strict('isAllowTarget', null, isfun, 'a function') //測試分頁 proxy 之目標檢核（含轉址每一跳），交 procProxy
+    let proxyMaxBytes = rd.strictInt('proxyMaxBytes', DEF_PROXY_MAX_BYTES, { use: 'count', min: 1 }, 'an integer from 1 to 4294967295') //測試分頁 proxy 之回應本體上限
+    let checkTimeoutMs = rd.int('checkTimeoutMs', DEF_CHECK_TIMEOUT_MS, { use: 'timer', min: 1 }, 'an integer from 1 to 2147483647') //檢查函數之時限（R-CHECK-01），無效取預設
 
 
     //webLogo
@@ -319,19 +321,14 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     let showLanguage = get(opt, 'showLanguage', 'y')
     let language = get(opt, 'language', 'eng')
     let logFd = get(opt, 'logFd', './logs') //srLog 寫入 + staEvent 統計共用之 log 資料夾
-    let isAllowTarget = get(opt, 'isAllowTarget', null) //測試分頁 proxy 之目標檢核（含轉址每一跳），交 procProxy；改造前 procProxy 雖支援此 hook 但建構子未接線
 
     //lockExternalRows: 後台是否不得動外部列（srcKey 非空者）與外部管理之 group（預設 true; 僅 'n' 或 false 關閉, 回到 run01 行為; 原則 5, ADR-044, R-EXT-LOCK-01）
     //未知值（'N'、0、null 等）一律維持開啟（預設拒絕, 原則 1）
     let lockExternalRows = getLockExternalRows(get(opt, 'lockExternalRows', 'y'))
 
 
-    //kpLangExt
-    let kpLangExt = get(opt, 'kpLangExt', {})
-
-
     //kpLang
-    let kpLang = procLang({ kpLangExt, webName, webDescription })
+    let kpLang = procLang({ kpLangExt: get(opt, 'kpLangExt'), webName: get(opt, 'webName'), webDescription: get(opt, 'webDescription'), debug: get(opt, 'debug'), funLog: get(opt, 'funLog') }) //交原值：未給者不警告
 
 
     //srLog（後端 log；錯誤一律 log err-key 供識別，對齊 w-web-sso）。為本建構子第一個副作用（起 log worker、清舊 log），其後之建構失敗須釋放之（R-RES-1）
@@ -347,17 +344,20 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     //（原第四個注入函數 opt.getUserById 隨 w-serv-orm 1.1.9 移除該設定而刪除，給予即由上方 checkOptRemoved 拒絕；ADR-033 #5 作廢，ADR-038）
     //why：注入函數常包裝 w-web-sso 對外 helper，舊版 helper 失敗時 reject 夾完整網址（含介接權杖與使用者權杖），原本經 await 原樣上拋，
     //經 HTTP 回應、srLog、stdout 與 error 事件外流（修正前探測 w-web-sso tmp/probe-v3/result-before.json 實證）。
-    let wrapInjectedLog = (label, fn, failValue) => { //label 為下列三處固定之函數名字面值
+    //verify 系（onlyTrue）只有恰為 true 才通過；三者每次呼叫皆限時 checkTimeoutMs，逾時視同失敗（R-CHECK-01，ADR-065）。
+    let wrapInjectedLog = (label, fn, failValue, onlyTrue = false) => { //label 為下列三處固定之函數名字面值
         return wrapInjected(fn, {
             failValue,
+            onlyTrue,
+            timeoutMs: checkTimeoutMs,
             onFail: (info) => {
                 srLog.warn({ event: `inject-${label}-fail`, ...info })
             },
         })
     }
     getUserByToken = wrapInjectedLog('getUserByToken', getUserByToken, null)
-    verifyClientUser = wrapInjectedLog('verifyClientUser', verifyClientUser, false)
-    verifyAppUser = wrapInjectedLog('verifyAppUser', verifyAppUser, false)
+    verifyClientUser = wrapInjectedLog('verifyClientUser', verifyClientUser, false, true)
+    verifyAppUser = wrapInjectedLog('verifyAppUser', verifyAppUser, false, true)
 
 
     //WServOrm（opt 只給 funLog：w-serv-orm 1.1.10 之 opt 已無設定鍵，原轉交之三鍵已移除，ADR-038；1.1.20 起診斷輸出預設只印不含個資之摘要到 console，
@@ -366,7 +366,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     //label 控制字元換 ?、safe 正規化為物件；write 同步拋錯與回傳之 rejected promise 皆由 genDiagFunLog 吞下；close() 之後不再寫入。本套件不另寫遮罩或序列化。
     //safeKeys: SAFE_KEYS 為 w-serv-orm（1.1.23 起）公開之 funLog safe 頂層鍵白名單（w-serv-orm/src/safeKeys.mjs，凍結陣列，單一來源，本套件不另抄一份）；
     //作為寫入 srLog 前之第二道防線，funLog 收到白名單外之鍵（產生端日後新增未登錄之鍵、或被替換之 funLog 呼叫來源）一律丟棄，只留白名單內之鍵與恆保留之 errType、errCode（wsemi genDiagFunLog 的 opt.safeKeys，1.9.33 起）。
-    //須在 srLog 之後建立（funLog 寫入 srLog）；ormLog.close() 須先於每一處釋放 srLog（clear 之後再呼叫 log 方法會使宿主終止，test/unit-ormDiagLog 盤點）
+    //須在 srLog 之後建立（funLog 寫入 srLog）；ormLog.close() 須先於每一處釋放 srLog（clear 之後之 log 不寫出，test/unit-ormDiagLog 盤點）
     let ormLog = genDiagFunLog((o) => srLog.warn(o), { safeKeys: SAFE_KEYS })
     let wp = {}
     try {
@@ -383,8 +383,12 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     let { woItems, procOrm, closeAll, withTabLocks, guardWrite } = wp
 
 
-    //kpFunExt 邊界統一處理：成功記 info（供 staEvent 統計呼叫頻率）；catch 後端錯誤 → srLog 該 err-key →
-    //原樣 re-reject（前端依 key 查自己 lang 顯示）。event 統一加 'kpfun-' 前綴 → 專用事件、與 api/verifyConn 區分。
+    //errOut：失敗之記錄與對外鍵（R-OUTKEY-01，ADR-065，見 ./outKey.mjs）；下列兩個邊界共用，每次失敗只記一筆
+    let errOut = createErrOut({ srLog })
+
+
+    //kpFunExt 邊界統一處理：成功記 info（供 staEvent 統計呼叫頻率）；失敗經 errOut 記錄後以語系鍵 reject（前端依 key 查自己 lang 顯示，非預期之錯誤一律為 anUnexpectedErrorOccurred）。
+    //event 統一加 'kpfun-' 前綴 → 專用事件、與 api/verifyConn 區分。
     let wrapErrLog = (event, fn) => {
         let ev = 'kpfun-' + event
         return async (...args) => {
@@ -394,13 +398,12 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                 return result
             }
             catch (err) {
-                srLog.error({ event: ev, err: logResKey(err) })
-                return Promise.reject(err)
+                return Promise.reject(errOut(ev, err))
             }
         }
     }
 
-    //HTTP route 邊界統一處理（與 kpFunExt 之 wrapErrLog 同構）：core 內任一 reject 之 err-key 皆於此記錄後原樣再拋。
+    //HTTP route 邊界統一處理（與 kpFunExt 之 wrapErrLog 同構）：core 內任一失敗皆經 errOut 記錄後以語系鍵 reject，故回應之 msg 恆為語系鍵。
     //why：route 之錯誤路徑（token 無效、keyTable 無效、user 無效、payload 無效）原僅 console.log，不入 srLog，
     //而統計頁與稽核讀的正是 srLog，導致認證失敗永不可見。逐點加 log 會使同一規則散落多處，故收斂於邊界。
     let wrapRouteErrLog = (event, fn) => {
@@ -409,8 +412,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                 return await fn(...args)
             }
             catch (err) {
-                srLog.error({ event, err: logResKey(err) })
-                throw err
+                return Promise.reject(errOut(event, err))
             }
         }
     }
@@ -419,12 +421,13 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     //lockSave: 有副作用之 kpFunExt(saveApi / deleteApi / proxyRequest)之雙擊防護(後端, 見 lockSave.mjs, ADR-034):
     //以「操作:使用者 id」於 cacheSt 原子占位, 同一使用者之同一操作處理中再送出即 reject(saveInProgress / deleteInProgress / requestInProgress), 不排隊;
     //cst 為本實例唯一一份, 注入 procProxy 與 procApis
-    let cst = cacheSt()
+    //占位逾時（預設 30 分鐘）須長於占位期間最久之工作，否則工作未結束即可再送出：代發請求之最久時間隨 checkTimeoutMs 增加，故隨其放大並多留 5 分鐘
+    let cst = cacheSt({ timeExpire: Math.max(30 * 60 * 1000, calcProxyMaxMs(checkTimeoutMs) + 5 * 60 * 1000) })
     let lockSave = createLockSave(cst)
 
 
     //procProxy（isAllowTarget: 部署方之網址層檢核；targetPolicy: 內建之解析後位址層政策，兩者皆須通過，見 procProxy.mjs）
-    let { proxyRequestByUser, close: closeProxy } = procProxy({ srLog, isAllowTarget, targetPolicy: proxyTargetPolicy, lockSave })
+    let { proxyRequestByUser, close: closeProxy } = procProxy({ srLog, isAllowTarget, targetPolicy: proxyTargetPolicy, lockSave, checkTimeoutMs, maxBytes: proxyMaxBytes })
 
 
     //procApis（srLog：procOrm 失敗時記錯誤摘要、對外回語系鍵，R-ERR-1、R-LOG-01）
@@ -655,8 +658,39 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
         //系統管理者等級（R-ADMINONLY-01 之同一判準，A-1）
         await assertAdmin(user, from)
 
-        srLog.info({ event: 'verifyAppUser', from, userId: get(user, 'id', '') }) //應用程式使用者驗證通過（含等級）
         return user
+    }
+
+
+    //verifySyncCaller：POST /syncAndReplaceTabs 之呼叫者驗證（網址參數 token），通過回使用者。收取請求本體之前（checkSyncCaller）與處理函數共用同一份（R-SYNC-PREAUTH-01，ADR-065）
+    let verifySyncCaller = async (req) => {
+
+        //token
+        let token = get(req, 'query.token', '')
+
+        //check
+        if (!isestr(token)) {
+            console.log('req.query', getDiagShape(get(req, 'query')))
+            console.log('token', maskDiagToken(token))
+            console.log('[API]syncAndReplaceTabs/check token: invalid token')
+            return Promise.reject('errTokenNoPermission')
+        }
+
+        //getAndVerifyAppUser（checkUser 已保證使用者之 id 為非空字串）
+        return await getAndVerifyAppUser(token, 'syncAndReplaceTabs')
+    }
+
+
+    //checkSyncCaller：hapi 之 onPreAuth 掛點，於收取請求本體之前驗證呼叫者（R-SYNC-PREAUTH-01，ADR-065；跨套件規格〈服務端之檢測原則〉D3）：未通過者不收取、不解析其本體即回覆，
+    //回應之狀態碼與內容同處理函數之失敗（HTTP 200、{ state: 'error', msg: &lt;語系鍵> }）。只處理該路由，其餘請求照常往下。
+    //本體未讀完即回覆者，hapi 於回覆後關閉連線：本體很大而仍在傳送之請求端可能只看到連線中斷（已知限制，ADR-065）
+    //處理函數內仍以同一函數再驗一次：掛點由 server.ext 掛載，與路由定義分處兩地，不以掛點為唯一防線
+    let checkSyncCaller = async (req, h) => {
+        if (get(req, 'route.path') !== '/syncAndReplaceTabs' || get(req, 'route.method') !== 'post') {
+            return h.continue
+        }
+        let r = await pm2resolve(wrapRouteErrLog('api/syncAndReplaceTabs', verifySyncCaller))(req)
+        return r.state === 'success' ? h.continue : h.response(r).takeover()
     }
 
 
@@ -788,14 +822,17 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     catch (err) {
         console.log(getDiagBriefErr(err)) //檔案系統錯誤之訊息帶絕對路徑，只給類別與代碼（如 { errType: 'Error', errCode: 'ENOENT' }）
         console.log(`can not generate ${fnEntryOut}`)
+        srLog.error({ event: 'boot-genEntry', key: 'entryHtmlFailed', err: getDiagBriefErr(err, LOG_ERR_OPT) }) //服務照常啟動（API 仍可用），前端頁面則可能開不出來或為舊設定，故記入 log 供查因
     }
 
 
-    //apis
+    //apis：gate 為 w-serv-hapi 要求每條路由明示之連線檢查方式；'public' 為框架不檢查、由處理函數自行驗證。
+    //路由、函數與可呼叫者之對照見 test/tools/accessTable.mjs（R-ACCESS-01，漏列即測試失敗）
     let apis = [
 
         {
             method: 'GET',
+            gate: 'public', //未登入時即須可用；處理函數自行驗證 token 與系統管理者
             path: '/api/getUserByToken', //未登入主頁時需先檢測token, getUserByToken為w-ui-loginout預設值, 若要更改兩邊須同時修改
             handler: async function (req, res) {
                 // console.log('getUserByToken', req)
@@ -835,9 +872,6 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
                 //pm2resolve core
                 let r = await pm2resolve(wrapRouteErrLog('api/getUserByToken', core))() //w-ui-loginout接收已預設格式用pm2resolve轉過, 會提取state進行判斷
-                if (isErr(r.msg)) {
-                    r.msg = r.msg.message
-                }
                 // console.log('getUserByToken', r)
 
                 return r
@@ -849,6 +883,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
             //駝峰 getApisList 與資料通道之函數同名（後者回整列、僅系統管理者）；原路由已註解而從未對外存在，無相容問題。token 須通過完整驗證（有效使用者＋部署方 verifyClientUser(user, 'getApisList')），
             //一般使用者與系統管理者皆可；只回啟用中之 API 且每列只含公開欄位白名單（fieldsPublic），固定排除 tokens、authConfigJson 等憑證與測試設定。
             method: 'GET',
+            gate: 'public', //一般使用者不能通過連線閘（只限系統管理者）；處理函數自行驗證 token 與部署方授權
             path: '/api/getApisList',
             handler: async function (req, res) {
                 // console.log('getApisList', req)
@@ -888,9 +923,6 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
                 //pm2resolve core
                 let r = await pm2resolve(wrapRouteErrLog('api/getApisList', core))()
-                if (isErr(r.msg)) {
-                    r.msg = r.msg.message
-                }
                 // console.log('getApisList', r)
 
                 return r
@@ -949,6 +981,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
         {
             method: 'POST',
+            gate: 'public', //應用系統以網址參數 token 呼叫，不帶 Authorization；收取本體之前（checkSyncCaller）與處理函數各驗證一次呼叫者
             path: '/syncAndReplaceTabs',
             handler: async function (req, res) {
                 // console.log('syncAndReplaceTabs', req)
@@ -956,16 +989,10 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
                 async function core() {
 
-                    //token
-                    let token = get(req, 'query.token', '')
-
-                    //check
-                    if (!isestr(token)) {
-                        console.log('req.query', getDiagShape(get(req, 'query')))
-                        console.log('token', maskDiagToken(token))
-                        console.log('[API]syncAndReplaceTabs/check token: invalid token')
-                        return Promise.reject('errTokenNoPermission')
-                    }
+                    //verifySyncCaller（先驗身分，再驗其餘參數：未通過驗證者不得由回應得知參數是否有效）
+                    let user = await verifySyncCaller(req)
+                    let userId = get(user, 'id', '')
+                    srLog.info({ event: 'verifyAppUser', from: 'syncAndReplaceTabs', userId }) //應用程式使用者驗證通過（含等級）；收取本體前之同一檢查通過時不記，每個請求只記一筆
 
                     //keyTable
                     let keyTable = get(req, 'query.keyTable', '')
@@ -985,27 +1012,6 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                         return Promise.reject('errKeyTableInvalid')
                     }
 
-                    //getAndVerifyAppUser
-                    let user = await getAndVerifyAppUser(token, 'syncAndReplaceTabs')
-
-                    //check
-                    if (!iseobj(user)) {
-                        console.log('token', maskDiagToken(token))
-                        console.log('[API]syncAndReplaceTabs/check user: invalid user')
-                        return Promise.reject('errTokenNoPermission')
-                    }
-
-                    //userId
-                    let userId = get(user, 'id', '')
-
-                    //check userId
-                    if (!isestr(userId)) {
-                        console.log('token', maskDiagToken(token))
-                        console.log('user', getDiagShape(user))
-                        console.log('[API]syncAndReplaceTabs/check userId: invalid userId')
-                        return Promise.reject('errTokenNoPermission')
-                    }
-
                     //parsePayload
                     let inp = await parsePayload(req)
 
@@ -1018,9 +1024,6 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
                 //pm2resolve core
                 let r = await pm2resolve(wrapRouteErrLog('api/syncAndReplaceTabs', core))()
-                if (isErr(r.msg)) {
-                    r.msg = r.msg.message
-                }
                 // console.log('syncAndReplaceTabs', r)
 
                 return r
@@ -1069,12 +1072,19 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
             //資料通道之表操作另由 authorizeExec（getOptDataChannel.mjs）只放行 select（寫入只經 kpFunExt），procOrm 不做授權（w-serv-orm 1.1.9 起）。詳見 spec/設計要點與取捨.md（ADR-022、ADR-038、ADR-048）。
             //checkToken 失敗會 throw（err-key），原本直接向上拋致認證失敗不入 log；此處攔截記錄後原樣再拋，行為不變。
             let b
+            let t0 = performance.now()
             try {
                 b = await p.checkToken(token, apiType)
             }
             catch (err) {
                 srLog.error({ event: 'verifyConn', err: logResKey(err), apiType })
                 throw err
+            }
+
+            //整段檢查已逾 checkTimeoutMs：框架對本函數之時限與此同值且起算較早，該請求已被拒絕，故記為失敗而不記成通過（R-CHECK-01；兩個注入函數各自未逾時而合計逾時者才會到此）
+            if (performance.now() - t0 >= checkTimeoutMs) {
+                srLog.error({ event: 'verifyConn', err: 'verifyConnTimeout', apiType })
+                return false
             }
 
             srLog.info({ event: 'verifyConn', apiType }) //連線之 token 認證通過
@@ -1105,8 +1115,9 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
             }
             return get(user, 'id', '') //authToken 通過 getTokenUser／checkUser，id 必為非空字串
         },
+        checkTimeoutMs, //連線檢查（verifyConn）與執行身分檢查（getUserIdByToken）之時限，同檢查函數
         ...optDataChannel,
-        kpFunExt: { //接收參數第1個為userId, 之後才是前端給予參數（皆經 wrapErrLog：錯誤 srLog err-key 後 re-reject）
+        kpFunExt: { //接收參數第1個為userId, 之後才是前端給予參數（皆經 wrapErrLog：失敗記 srLog 後以語系鍵 reject）
 
             getWebInfor: wrapErrLog('getWebInfor', getWebInfor),
 
@@ -1163,6 +1174,18 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     }
 
 
+    //掛載 checkSyncCaller：於 onPreStart 內（框架之路由與外掛已註冊完成、開始監聽之前）才加入 onPreAuth，故自第一個請求起即有效
+    instWServHapiServer.getServer()
+        .then((server) => {
+            server.ext('onPreStart', () => {
+                server.ext('onPreAuth', checkSyncCaller)
+            })
+        })
+        .catch((err) => {
+            srLog.error({ event: 'WServHapiServer-init-error', msg: getDiagBriefErr(err, LOG_ERR_OPT) }) //伺服器初始化失敗；啟動失敗之通知仍由 w-serv-hapi 之 error 事件與 ready 給出
+        })
+
+
     //stop（R-RES-1，ADR-038）：w-serv-hapi 之 stop 只停止伺服器並釋放其下游；本套件自建之 cacheSt（TTL 偵測計時器）、各資料表 ORM（LMDB 連線）、
     //srLog（transport worker）於其後依序釋放，使呼叫 stop 後行程不被本套件撐住。停止為終態，可重複呼叫並回傳同一 promise；
     //釋放失敗不中斷其餘釋放，以 error 事件通知（同 w-serv-hapi：stop 恆 resolve）
@@ -1179,7 +1202,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
                 () => closeProxy(),
                 () => closeAll(),
                 () => {
-                    ormLog.close() //先於 srLog 釋放: clear 之後再寫 log 會使宿主終止
+                    ormLog.close() //先於 srLog 釋放: clear 之後之 log 不寫出
                     return srLog.clear()
                 },
             ]
@@ -1215,7 +1238,7 @@ export default WWebApi
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 24 2026 00:14:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 10:23:54 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
