@@ -149,7 +149,7 @@ let users = {
 
 //api-run01(存取矩陣 api-accessMatrix, 任務 20261024182736, 排程第 133 項): dspec w-web存取管控表 §3.2 之呼叫者類。
 //部署方鉤子(verifyClientUser／verifyAppUser)對 id 以 'id-mx-' 或 'app:' 起頭者一律放行, 使「被拒」只能出自套件自己的等級檢查;
-//反查回傳形狀比照 w-web-sso 第 130 項: 使用者 token＝該使用者實際資料、isApp 'n'; 應用系統 token 使用者用途＝所綁使用者實際資料、isApp 'y'; 系統服務用途＝id 'app:<金鑰主鍵>'、isApp 'y'、isAdmin 'y'、name 為金鑰名稱、其餘為佔位字串。
+//反查回傳形狀比照 w-web-sso 第 130 項: 使用者 token＝該使用者實際資料、isApp 'n'; 應用系統 token 使用者用途＝所綁使用者實際資料、isApp 'y'; 系統服務用途＝id 'app:<金鑰主鍵>'、isApp 'y'、isAdmin 'y'、name 為金鑰名稱, 其餘不屬於該身分之欄位為 null(種類只看 id 之 'app:' 前綴, 不讀其 email、name, 故 tokMxAs 刻意保留一個一般字串之 email 作對照; null、缺漏、空字串等各值由 tokObj 逐一驗, ADR-067)。
 //MX_EXTRA 為部署方使用者物件上「不得出現在後台登入檢查回應」之多餘欄位(哨兵值前綴 SECRET-MX-, 便於全文掃描)
 let MX_EXTRA = {
     account: 'SECRET-MX-ACCOUNT',
@@ -204,15 +204,22 @@ let mkGetterUser = (id, prop) => {
 }
 
 //tokMxExpired: 上游(如 w-web-sso)對逾期或不可用之 token 以 reject 回應; 套件須視同查無(errUserNotFound)
+//tokObj.<base64url 之 JSON>: 反查結果即該 JSON 之物件(見 apiHarness 之 objToken), 供逐一變換欄位(缺、null、空字串…)與餵入上游實際回傳之物件
 let getUserByToken = async (token) => {
     if (token === 'tokMxExpired') {
         return Promise.reject(new Error('SYNTH-EXPIRED-FOR-TEST'))
+    }
+    if (token.startsWith('tokObj.')) {
+        return JSON.parse(Buffer.from(token.slice(7), 'base64url').toString('utf8'))
     }
     if (token === 'tokMxGetterExtra') {
         return mkGetterUser('id-mx-getter-x', 'trap')
     }
     if (token === 'tokMxGetterReq') {
         return mkGetterUser('id-mx-getter-r', 'email')
+    }
+    if (token === 'tokMxGetterAs') {
+        return mkGetterUser('app:key-mx-getter', 'email') //系統服務用途: email 不是必要欄位, 欄位檢查不讀
     }
     return users[token] ? { ...users[token] } : {}
 }

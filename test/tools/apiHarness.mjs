@@ -254,4 +254,8 @@ let mkLegacyRow = (id, group, over = {}) => ({
 })
 
 
-export { startApiServer, sleep, mkLegacyRow, readLogs, waitLogs }
+//objToken: 把使用者物件編成 token, 子行程之 getUserByToken 對它原樣回該物件(值為 undefined 之鍵＝不給該欄); 供逐一變換反查結果之欄位
+let objToken = (user) => `tokObj.${Buffer.from(JSON.stringify(user), 'utf8').toString('base64url')}`
+
+
+export { startApiServer, sleep, mkLegacyRow, readLogs, waitLogs, objToken }

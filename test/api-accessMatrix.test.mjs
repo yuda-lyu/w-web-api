@@ -13,7 +13,7 @@ import http from 'http'
 import get from 'lodash-es/get.js'
 import obj2u8arr from 'wsemi/src/obj2u8arr.mjs'
 import u8arr2obj from 'wsemi/src/u8arr2obj.mjs'
-import { startApiServer, mkLegacyRow, readLogs, waitLogs } from './tools/apiHarness.mjs'
+import { startApiServer, mkLegacyRow, readLogs, waitLogs, objToken } from './tools/apiHarness.mjs'
 import { callFun } from './tools/apiMain.mjs'
 
 
@@ -303,7 +303,11 @@ ENTRIES.push({
         let r = await loginCheck(c.tok)
         assert.strictEqual(r.state, 'success', JSON.stringify(r))
         //A-2：只回欄位白名單；部署方使用者物件上的 password、tokenVerify、description、isApp… 一律不出現
-        assert.deepStrictEqual(Object.keys(r.msg).sort(), LOGIN_FIELDS, `msg 之鍵須恰為白名單（實得 ${Object.keys(r.msg)}）`)
+        //c.login：反查結果未給某欄或某欄為 null 時之預期回應（缺欄不虛構、null 照原樣），未列者為四欄齊備
+        assert.deepStrictEqual(Object.keys(r.msg).sort(), c.login ? Object.keys(c.login).sort() : LOGIN_FIELDS, `msg 之鍵須恰為白名單（實得 ${Object.keys(r.msg)}）`)
+        if (c.login) {
+            assert.deepStrictEqual(r.msg, c.login)
+        }
         assert.strictEqual(r.msg.id, c.userId)
         assert.strictEqual(r.msg.isAdmin, 'y')
         noSecret(r.raw, '後台登入檢查回應')
@@ -482,14 +486,18 @@ describe('api-accessMatrix (存取表 §3.2：19 入口 × 6 呼叫者類 = 114 
         }
     })
 
-    beforeEach(async function() {
-        this.timeout(30000)
+    let reset = async () => {
         await S.wipe('apis')
         await S.seed(seedRows())
         nEcho = 0
         await S.getOps(true)
         await S.getVerifyCalls(true)
         await S.getVerifyAppCalls(true)
+    }
+
+    beforeEach(async function() {
+        this.timeout(30000)
+        await reset()
     })
 
 
@@ -543,6 +551,113 @@ describe('api-accessMatrix (存取表 §3.2：19 入口 × 6 呼叫者類 = 114 
             }
         })
     }
+
+
+    //--------------------------------------------------------------------------
+    //身分種類先於欄位檢查（跨套件規格〈使用者身分驗證原則〉二之二；R-APPLEVEL-01）：反查之 id 以 app: 開頭者為系統服務用途，不屬於任何人，只檢查 id 與 isAdmin，
+    //email、name 不論為何值（null、未給、空字串、上游舊版之佔位字串、一般字串）結果都相同；其餘身分為使用者，四欄皆檢查，結果與改前逐格相同
+    describe('身分種類先於欄位檢查：系統服務用途不看 email、name，使用者四欄皆檢查', function() {
+
+        let VALS = [['null', null], ['未給', undefined], ['空字串', ''], ['no email', 'no email'], ['一般字串', 'kind@svc.invalid']]
+        let COMBOS = VALS.flatMap(([ne, email]) => VALS.map(([nn, name]) => ({ tag: `email ${ne}／name ${nn}`, email, name })))
+        let TOKEN_ENTRIES = ENTRIES.filter((e) => !e.key.startsWith('靜態檔'))
+        let mk = (id, v, over = {}) => ({ id, isAdmin: 'y', isApp: 'y', email: v.email, name: v.name, ...over })
+        let pick = ({ id, name, email, isAdmin }) => JSON.parse(JSON.stringify({ id, name, email, isAdmin })) //登入檢查之預期回應：未給之欄不出現
+
+        for (let e of TOKEN_ENTRIES) {
+
+            it(`系統服務用途 × ${e.key}：email、name 之 ${COMBOS.length} 種組合皆放行，且結果相同`, async function() {
+                for (let v of COMBOS) {
+                    await reset()
+                    let user = mk('app:key-mx-001', v)
+                    try {
+                        await e.allowed({ cls: 'AS', tok: objToken(user), userId: user.id, isApp: 'y', login: pick(user) })
+                    }
+                    catch (err) {
+                        throw new Error(`${v.tag}：${err.message}`)
+                    }
+                }
+            })
+
+            it(`使用者 × ${e.key}：email、name 缺漏者被拒，兩者皆有者放行`, async function() {
+                for (let v of COMBOS) {
+                    await reset()
+                    let user = mk('id-mx-kind', v)
+                    let tok = objToken(user)
+                    let key = !v.email ? 'errUserEmailMissing' : (!v.name ? 'errUserNameMissing' : '')
+                    if (key === '') {
+                        await e.allowed({ cls: 'U', tok, userId: user.id, isApp: 'y', login: pick(user) })
+                        continue
+                    }
+                    let msg = ''
+                    if (e.key === 'GET /api/getUserByToken') {
+                        msg = (await loginCheck(tok)).msg
+                    }
+                    else if (e.key === 'GET /api/getApisList') {
+                        msg = (await getJson(`${S.base}/api/getApisList?token=${tok}`)).msg
+                    }
+                    else if (e.key === 'POST /syncAndReplaceTabs') {
+                        msg = (await syncRaw(`token=${tok}`, 'kind')).msg
+                    }
+                    else if (e.gateOnly) {
+                        msg = (await rawRoute(ROUTES.find((rt) => e.key === `${rt.method} ${rt.path}`), { token: tok })).msg
+                        key = 'permission denied'
+                    }
+                    else {
+                        msg = (await callMain(tok, MAIN_FUNCS.find((f) => f.key === e.key))).data.error
+                        key = 'permission denied'
+                    }
+                    assert.strictEqual(msg, key, v.tag)
+                    assert.deepStrictEqual([await S.getVerifyCalls(), await S.getVerifyAppCalls(), await S.getOps()], [[], [], []], `${v.tag}：部署方鉤子零呼叫、ORM 零操作`)
+                }
+            })
+
+        }
+
+        it('只認小寫 app: 且位於開頭：大小寫不同、前有空白、缺冒號、位於中間者皆為使用者，缺 email 即拒；只有前綴者為系統服務用途', async function() {
+            for (let id of ['App:key', 'APP:key', ' app:key', 'app', 'app-key', 'x-app:key', 'app：key']) {
+                assert.strictEqual((await loginCheck(objToken(mk(id, { email: null, name: null })))).msg, 'errUserEmailMissing', id)
+            }
+            assert.strictEqual((await loginCheck(objToken(mk('app:', { email: null, name: null })))).state, 'success')
+        })
+
+        it('id 不是字串或空字串者不是系統服務用途，仍為 errUserIdMissing', async function() {
+            for (let id of [undefined, null, '', 1, ['app:key'], { a: 'app:key' }]) {
+                assert.strictEqual((await loginCheck(objToken(mk(id, { email: null, name: null })))).msg, 'errUserIdMissing', JSON.stringify(id))
+            }
+        })
+
+        it('系統服務用途之等級仍只看 isAdmin：n 只能取公開清單，值域外與未給者 errUserRoleMissing；isApp 為任何值或未給皆不影響', async function() {
+            let none = { email: null, name: null }
+            let low = objToken(mk('app:key-mx-001', none, { isAdmin: 'n' }))
+            assert.strictEqual((await loginCheck(low)).msg, 'errUserNotAdmin')
+            assert.strictEqual((await syncRaw(`token=${low}`, 'low')).msg, 'errUserNotAdmin')
+            assert.ok(isDenied(await callMain(low, MAIN_FUNCS[0])))
+            assert.strictEqual((await getJson(`${S.base}/api/getApisList?token=${low}`)).state, 'success')
+            for (let isAdmin of ['Y', '', null, true, undefined]) {
+                let tok = objToken(mk('app:key-mx-001', none, { isAdmin }))
+                assert.deepStrictEqual([(await loginCheck(tok)).msg, (await syncRaw(`token=${tok}`, 'role')).msg], ['errUserRoleMissing', 'errUserRoleMissing'], JSON.stringify(isAdmin))
+            }
+            for (let isApp of ['y', 'n', '', null, undefined]) {
+                let tok = objToken(mk('app:key-mx-001', none, { isApp }))
+                assert.deepStrictEqual([(await loginCheck(tok)).state, (await callMain(tok, MAIN_FUNCS[0])).state], ['success', 'success'], JSON.stringify(isApp))
+            }
+        })
+
+        it('部署方鉤子仍可拒絕系統服務用途（只能再收緊），收到之物件為反查結果之拷貝', async function() {
+            await S.setHook({ verifyClient: 'false', verifyApp: 'false' })
+            try {
+                let tok = objToken(mk('app:key-mx-001', { email: null, name: null }))
+                assert.strictEqual((await loginCheck(tok)).msg, 'errUserNoPermission')
+                assert.strictEqual((await syncRaw(`token=${tok}`, 'hook')).msg, 'errUserNoPermission')
+                assert.ok(isDenied(await callMain(tok, MAIN_FUNCS[0])))
+            }
+            finally {
+                await S.setHook({})
+            }
+        })
+
+    })
 
 
     //--------------------------------------------------------------------------
@@ -604,6 +719,7 @@ describe('api-accessMatrix (存取表 §3.2：19 入口 × 6 呼叫者類 = 114 
         let GETTER_CASES = [
             ['tokMxGetterExtra', '額外欄位', 'errUserNoPermission'],
             ['tokMxGetterReq', '必要欄位 email', 'errUserNotFound'],
+            ['tokMxGetterAs', '系統服務用途之 email，欄位檢查不讀、於展開拷貝時拋', 'errUserNoPermission'],
         ]
 
         for (let [tok, name, key] of GETTER_CASES) {
@@ -806,7 +922,7 @@ describe('api-accessMatrix (存取表 §3.2：19 入口 × 6 呼叫者類 = 114 
             assert.ok(lines.filter(isSync).length > n0, '最後一筆匯入之紀錄已落檔')
             let text = lines.join('\n')
             assert.ok(lines.length > 50, `應有大量紀錄（實得 ${lines.length} 行）`)
-            for (let s of ['tokMx', 'tokNoEmail', 'tokNoName', 'tokNoId', 'tokBadRole', 'tokAppMinimal', 'tokNonAdmin', '@example.com', 'SYNTH-GETTER-SECRET-FOR-TEST', ...SECRET_USER, ...SECRET_ROW]) {
+            for (let s of ['tokMx', 'tokObj.', 'kind@svc.invalid', 'no email', 'tokNoEmail', 'tokNoName', 'tokNoId', 'tokBadRole', 'tokAppMinimal', 'tokNonAdmin', '@example.com', 'SYNTH-GETTER-SECRET-FOR-TEST', ...SECRET_USER, ...SECRET_ROW]) {
                 assert.ok(!text.includes(s), `srLog 不得含「${s}」`)
             }
         })

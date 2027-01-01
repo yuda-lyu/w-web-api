@@ -60,3 +60,7 @@
 - 上方標題列窄版無 e2e 覆蓋.
 - `test/staLogs-golden/logs` 被 `.gitignore` 排除、未入版控(2026-10-14 紀錄, 見 `rulebook_test.md`「fixture 資產」列).
 - `e2e-edit.test.mjs` 與 `test/tools/e2eEditHelpers.mjs` 有同名 helper 兩份(本輪未動既有 e2e 檔), 日後收斂.
+
+## 最近一輪(2027-01-01 自 state.md 移入)
+
+**wa2079(2027-01-01, 任務 20261231141142, 單輪;晚於 1.1.136 之改動)**:建構選項全部改經 `getOptReader` 而 `logFd` 無效即拒、收路徑之選項於建構當下定案、占位改 `checkWithSet`、`kpLangExt` 之無效語系略過、統計以無原型物件計數、首頁檔以原子寫入、服務位址去掉檔名、測試工具改用 w-package-tools-e2e.決策見 ADR-066,規則見 `rulebook_backend_check.md`、`rulebook_ui.md`、`rulebook_test.md`,過程見 `sgud/exp/experience.md` 同名節.

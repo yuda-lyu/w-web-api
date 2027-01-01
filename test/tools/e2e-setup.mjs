@@ -16,7 +16,6 @@
 //  手冊用圖看得到轉圈圖示而非黑方塊，技能 §8.2）。
 //- base seed = ds.apis.funTest()（固定 id，hermetic）。
 //
-import 'dotenv/config'
 import { spawn, execSync } from 'child_process'
 import path from 'path'
 import { fileURLToPath } from 'url'

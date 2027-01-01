@@ -73,11 +73,11 @@ let opt = {
 
 let getUserByToken = async (token) => {
     // return {} //測試無法登入
-    if (token === '{token-for-application}') { //提供外部應用系統作為存取使用者(系統服務用途: 不綁使用者，須為系統管理者等級才可呼叫 POST /syncAndReplaceTabs)
+    if (token === '{token-for-application}') { //提供外部應用系統作為存取使用者(系統服務用途: 不綁使用者，id 須以 'app:' 開頭，只須提供 id 與 isAdmin，須為系統管理者等級才可呼叫 POST /syncAndReplaceTabs)
         return {
             id: 'app:id-for-application',
-            name: 'application',
-            email: 'application@example.com',
+            name: 'application', //選用: 金鑰名稱，沒有者為 null
+            email: null, //不屬於任何人，沒有信箱
             isApp: 'y', //選用: 'y' 為應用系統 token 之反查結果，本套件不據以判斷等級，僅原樣交給 verifyClientUser 與 verifyAppUser
             isAdmin: 'y',
         }
@@ -196,6 +196,25 @@ console.log(getDiagShape(r), getDiagShape(r.msg))
 清理於啟動後與其後每小時執行一次，只刪上述命名格式之檔（依目前之分檔週期），資料夾內其他檔案（含另一週期格式之舊檔）不動。例：`{ logInterval: 'day', logNumKeep: 90 }` 約保留 90 天。統計資訊頁讀同一資料夾，縮短保留期即縮短可統計之期間。
 
 ## Upgrade Notes
+
+### Breaking changes since 1.1.137：系統服務用途之應用系統 token 只須 `id` 與 `isAdmin`；文件頁不顯示沒有值之標籤
+
+設計紀錄見 `spec/設計要點與取捨.md` ADR-067、ADR-068。
+
+**您的 `getUserByToken(token)` 所回物件須提供之欄位，依身分種類而定**。種類只看 `id` 是否以 `app:` 開頭（小寫、位於最前），先於其他欄位檢查：
+
+| 種類 | 必要欄位 | 其餘欄位 |
+|---|---|---|
+| 系統服務用途（`id` 以 `app:` 開頭；代表外部應用系統本身，不屬於任何人） | `id`；`isAdmin`（`'y'` 或 `'n'`） | 不檢查。沒有者請給 `null`，不須填代用文字 |
+| 使用者（其餘；含綁定使用者之應用系統 token） | `id`、`email`、`name`（非空字串）；`isAdmin`（`'y'` 或 `'n'`） | 不檢查 |
+
+- **等級照舊只看 `isAdmin`**，不看 `isApp`；`verifyClientUser`、`verifyAppUser` 之呼叫時機、次數與所收物件不變，缺少必要欄位時之錯誤鍵亦不變。
+- *作法一*：`verifyClientUser`、`verifyAppUser` 內讀取 `user.email`、`user.name` 者，須能處理 `null`（系統服務用途）；要分辨是否為系統服務用途，看 `user.id` 是否以 `app:` 開頭，不以信箱或姓名之文字判斷。
+- *作法二*：確認沒有任何使用者之 `id` 以 `app:` 開頭；有則該使用者會被當成系統服務用途，`email`、`name` 缺漏時不再被拒。
+- *升級次序*：使用 w-web-sso 者，先升級本套件，再把 w-web-sso 升級至對系統服務用途回 `null` 之版本；次序相反時，系統服務用途之 token 於本套件全部入口被拒（`errUserEmailMissing`；資料通道為 `permission denied`）。本套件與較舊之 w-web-sso 並用時，結果不變。
+- **後台登入檢查** `GET /api/getUserByToken` 對系統服務用途之回應，`name`、`email` 可為 `null`；頁首選單只顯示有值者。
+
+**文件頁之中繼資料標籤**（版本、所屬階層、關鍵字、狀態、API創建者、資料提供者）：沒有值之欄位不顯示其標籤；原本除關鍵字外，仍顯示標籤並以「無」代替其值。
 
 ### Breaking changes since 1.1.136：`logFd` 無效於啟動時拒絕；選項之有效值逐項明定；`provideTabs` 送出前檢核；可以 `/index.html` 開頁
 
@@ -355,15 +374,15 @@ console.log(getDiagShape(r), getDiagShape(r.msg))
 
 ### Behavior change since 1.1.18：應用系統路由（`POST /syncAndReplaceTabs`）由套件自行要求系統管理者等級；後台登入檢查成功只回欄位白名單
 
-**行為變更**（兩處）。token 由 w-web-sso 簽發，本套件經您的 `getUserByToken(token)` 反查：**使用者 token** 代表登入者；**應用系統 token**（反查回 `isApp: 'y'`，選用欄位）分兩種用途——**使用者用途**（綁定使用者，反查回所綁使用者之實際資料，等級＝該使用者之 `isAdmin`）與**系統服務用途**（不綁使用者，反查回虛擬身分：`id` 為 `app:<金鑰主鍵>`、`isAdmin` 為 `'y'`）。本套件不簽發 token、不分辨用途，**一律以反查所回之 `isAdmin` 判等級**（與 1.1.17 之 `assertAdmin` 同一判準）；是否簽發系統服務用途或綁定系統管理者之應用系統 token、交給誰使用，由您（專案方）評估與負責。
+**行為變更**（兩處）。token 由 w-web-sso 簽發，本套件經您的 `getUserByToken(token)` 反查：**使用者 token** 代表登入者；**應用系統 token**（反查回 `isApp: 'y'`，選用欄位）分兩種用途——**使用者用途**（綁定使用者，反查回所綁使用者之實際資料，等級＝該使用者之 `isAdmin`）與**系統服務用途**（不綁使用者，反查回之 `id` 為 `app:<金鑰主鍵>`、`isAdmin` 為 `'y'`）。本套件不簽發 token，**等級一律以反查所回之 `isAdmin` 判斷**（與 1.1.17 之 `assertAdmin` 同一判準）；是否簽發系統服務用途或綁定系統管理者之應用系統 token、交給誰使用，由您（專案方）評估與負責。
 - **應用系統路由** `POST /syncAndReplaceTabs?token=…&keyTable=apis`（外部匯入）：本版起由套件自行要求呼叫者為**系統管理者等級**，順序為 token 認證 → 您的 `verifyAppUser(user, from)` → 系統管理者等級。
   - **放行**：使用者 token 之系統管理者、應用系統 token・使用者用途且所綁使用者為系統管理者、應用系統 token・系統服務用途。
   - **拒絕**（`{ state: 'error', msg: 'errUserNotAdmin' }`，固定鍵，不回顯 token 與使用者資料；ORM 零操作、零寫入；記 srLog `api/syncAndReplaceTabs` error）：使用者 token 之一般使用者、應用系統 token・使用者用途且所綁使用者為一般使用者。
-  - **欄位檢查**：反查結果須經與瀏覽端（後台登入檢查、資料通道）**相同的欄位檢查**——`id`、`email`、`name` 為非空字串，`isAdmin` 限 `'y'`／`'n'`；不通過回 `errUserIdMissing`／`errUserEmailMissing`／`errUserNameMissing`／`errUserRoleMissing`（您的 `verifyAppUser` 零呼叫）。理由：等級取自 `isAdmin`、稽核欄 `userIdUpdate` 取自 `id`，缺欄或值不合法（如 `'Y'`）是部署設定錯誤，不能被靜默當成一般使用者，也不另寫第二份欄位規則。
+  - **欄位檢查**：反查結果須經與瀏覽端（後台登入檢查、資料通道）**相同的欄位檢查**——使用者之 `id`、`email`、`name` 為非空字串，`isAdmin` 限 `'y'`／`'n'`（系統服務用途只檢查 `id` 與 `isAdmin`，見上方〈Breaking changes since 1.1.137〉）；不通過回 `errUserIdMissing`／`errUserEmailMissing`／`errUserNameMissing`／`errUserRoleMissing`（您的 `verifyAppUser` 零呼叫）。理由：等級取自 `isAdmin`、稽核欄 `userIdUpdate` 取自 `id`，缺欄或值不合法（如 `'Y'`）是部署設定錯誤，不能被靜默當成一般使用者，也不另寫第二份欄位規則。
   - 您的 `verifyAppUser(user, from)`（`user` 為拷貝，`from` 為 `'syncAndReplaceTabs'`）**照舊先被呼叫、只能再收緊**，不能放寬；鉤子改寫傳入之物件（如把 `isAdmin` 改為 `'y'`）不影響等級判斷。
-  - **影響與遷移**：原本 `isAdmin` 為 `'n'` 而 `verifyAppUser` 放行者（例如 `verifyAppUser` 一律回 `true`）過去可匯入，自此被拒；`getUserByToken` 對應用系統只回 `id`（缺 `email`、`name`、`isAdmin`）之虛擬使用者過去可匯入，自此被拒——請補齊四欄，且 `isAdmin` 為 `'y'`（w-web-sso 系統服務用途之反查已含）。系統管理者等級之行為不變；`verifyAppUser` 不必再以 `isAdmin` 判斷。`srcKey` 同步語意與 `keyTable` 白名單不變。
+  - **影響與遷移**：原本 `isAdmin` 為 `'n'` 而 `verifyAppUser` 放行者（例如 `verifyAppUser` 一律回 `true`）過去可匯入，自此被拒；`getUserByToken` 對應用系統只回 `id` 者過去可匯入，自此被拒——請補 `isAdmin` 為 `'y'`，且其 `id` 以 `app:` 開頭；`id` 不以 `app:` 開頭者為使用者，另須有 `email`、`name`（w-web-sso 之反查已符合）。系統管理者等級之行為不變；`verifyAppUser` 不必再以 `isAdmin` 判斷。`srcKey` 同步語意與 `keyTable` 白名單不變。
 - **後台登入檢查** `GET /api/getUserByToken?token=`：成功時 `msg` **只含 `id`、`name`、`email`、`isAdmin` 四個欄位**（單一來源 `server/pickLoginUser.mjs` 之 `fieldsLoginUser`），不再原樣回傳您的 `getUserByToken` 所回物件（`password`、`tokenVerify`、`description`、`isApp` 等不會出現於回應）。前端只用 `name`、`email` 顯示登入者，故不含 `isApp`（等級只看 `isAdmin`）。錯誤回應不變（一般使用者仍回 `errUserNotAdmin`）。
-- **部署方使用者物件含拋錯之取值器（getter）時一律固定鍵拒絕**（順帶修正，適用後台登入檢查、公開清單、外部匯入與資料通道）：額外欄位之取值器拋錯 → 視同您的 `verifyClientUser`／`verifyAppUser` 拒絕（`errUserNoPermission`）；必要欄位（`id`、`name`、`email`、`isAdmin`）之取值器拋錯 → 視同查無使用者（`errUserNotFound`）；例外原文不再出現於回應與 srLog，您的鉤子不被呼叫。
+- **部署方使用者物件含拋錯之取值器（getter）時一律固定鍵拒絕**（順帶修正，適用後台登入檢查、公開清單、外部匯入與資料通道）：額外欄位之取值器拋錯 → 視同您的 `verifyClientUser`／`verifyAppUser` 拒絕（`errUserNoPermission`）；必要欄位（使用者為 `id`、`name`、`email`、`isAdmin`，系統服務用途為 `id`、`isAdmin`）之取值器拋錯 → 視同查無使用者（`errUserNotFound`）；例外原文不再出現於回應與 srLog，您的鉤子不被呼叫。
 - **存取表**（驗收依據，測試 `test/api-accessMatrix.test.mjs`，19 個入口 × 6 類呼叫者；U＝使用者 token・一般使用者，A＝使用者 token・系統管理者，AU＝應用系統 token・使用者用途，AS＝應用系統 token・系統服務用途）：
 
 | 入口 | 無 token | U | A | AU 綁一般使用者 | AU 綁系統管理者 | AS |

@@ -170,14 +170,14 @@
                                     <div class="op-path"><span class="w-mb" :class="getMethod(apiSelect).toLowerCase()">{{getMethod(apiSelect)}}</span><span class="w-mono">{{$ui.gv(apiSelect,'url')}}</span></div>
                                     <div class="op-desc">{{$ui.gv(apiSelect,'description')}}</div>
 
-                                    <!-- metadata pills -->
+                                    <!-- metadata pills: 沒有值之欄位不出現其標籤 (R-EMPTY-FIELD-01) -->
                                     <div class="pills">
-                                        <span class="pill" v-if="$ui.gv(apiSelect,'version')"><b>{{$ui.gv(apiSelect,'version')}}</b></span>
-                                        <span class="pill" v-if="$ui.gv(apiSelect,'levels')">{{$t('levels')}} <b>{{$ui.gv(apiSelect,'levels')}}</b></span>
+                                        <span class="pill" v-if="hasVal('version')"><b>{{$ui.gv(apiSelect,'version')}}</b></span>
+                                        <span class="pill" v-if="hasVal('levels')">{{$t('levels')}} <b>{{$ui.gv(apiSelect,'levels')}}</b></span>
                                         <span class="pill" v-if="keywordsList.length">{{$t('keywords')}}<span class="kw-chip" v-for="kw in keywordsList" :key="'kw-'+kw">{{kw}}</span></span>
-                                        <span class="pill ok" v-if="$ui.gv(apiSelect,'state')">{{$ui.gv(apiSelect,'state')}}</span>
-                                        <span class="pill" v-if="$ui.gv(apiSelect,'creator')">{{$t('creator')}} <b>{{$ui.gv(apiSelect,'creator')}}</b></span>
-                                        <span class="pill" v-if="$ui.gv(apiSelect,'dataSource')">{{$t('dataSource')}} <b>{{$ui.gv(apiSelect,'dataSource')}}</b></span>
+                                        <span class="pill ok" v-if="hasVal('state')">{{$ui.gv(apiSelect,'state')}}</span>
+                                        <span class="pill" v-if="hasVal('creator')">{{$t('creator')}} <b>{{$ui.gv(apiSelect,'creator')}}</b></span>
+                                        <span class="pill" v-if="hasVal('dataSource')">{{$t('dataSource')}} <b>{{$ui.gv(apiSelect,'dataSource')}}</b></span>
                                     </div>
 
                                     <!-- two-column split -->
@@ -606,6 +606,12 @@ export default {
                 }
             }
             return b
+        },
+
+        //選取項目之欄位是否有值, 判準與 $ui.gv 相同; 不以 $ui.gv 之回傳判斷: 沒有值時它回代表空值之文字, 恆為真
+        hasVal: function(key) {
+            let vo = this
+            return isestr(get(vo.apiSelect, key, ''))
         },
 
         ckItem: function(item, node) {

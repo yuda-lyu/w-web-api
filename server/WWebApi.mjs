@@ -41,6 +41,7 @@ import srLogInit, { logResKey, LOG_ERR_OPT } from './srLog.mjs'
 import { wrapInjected, DEF_CHECK_TIMEOUT_MS } from './wrapInjected.mjs'
 import createErrOut from './outKey.mjs'
 import getOptDataChannel from './getOptDataChannel.mjs'
+import isSystemAppId from './isSystemAppId.mjs'
 import { pickLoginUser } from './pickLoginUser.mjs'
 import ds from '../src/schema/index.mjs'
 
@@ -55,9 +56,9 @@ import ds from '../src/schema/index.mjs'
  * @param {Function} WOrm 輸入資料庫ORM函數
  * @param {String} url 輸入資料庫連線字串，例如w-orm-lmdb為'./db'，或w-orm-mongodb為'mongodb://username:password@$127.0.0.1:27017'
  * @param {String} db 輸入資料庫名稱字串
- * @param {Function} getUserByToken 輸入處理函數，函數會傳入使用者token，通過此函數處理後並回傳使用者資訊物件，並至少須提供'id'、'email'、'name'、'isAdmin'欄位，且'isAdmin'限輸入'y'或'n'。本套件無自有使用者表，以此處所回之'isAdmin'判定系統管理者：'y'為系統管理者，'n'為一般使用者。API管理後台（登入檢查GET /api/getUserByToken與全部資料通道，含kpFunExt、表select、系統函數與上傳下載）只限系統管理者，非系統管理者一律被拒（後台登入檢查回固定錯誤鍵'errUserNotAdmin'；資料通道之連線閘回permission denied、請求本體__sysToken__為非系統管理者回'errUserIdMissing'，函數皆不執行；1.1.17起，見README Upgrade Notes）；一般使用者僅可用GET /api/getApisList?token=取得啟用中API之公開欄位清單。應用系統入口POST /syncAndReplaceTabs同樣以此處所回之'isAdmin'判定等級（1.1.18起，須為系統管理者，且使用者物件須通過與瀏覽端相同之欄位檢查，見README Upgrade Notes）。使用者物件可另提供'isApp'欄位：'y'表示此token為應用系統token之反查結果（使用者用途回所綁使用者之實際資料、系統服務用途回虛擬身分，如id為'app:<金鑰主鍵>'且'isAdmin'為'y'），其餘為'n'或不給；本套件不據以判斷等級（等級只看'isAdmin'），僅隨使用者物件之拷貝原樣交給verifyClientUser與verifyAppUser供您區分。後台登入檢查GET /api/getUserByToken成功時只回'id'、'name'、'email'、'isAdmin'四個欄位（不原樣回傳此處所回之物件，password、description、isApp等不會出現於回應）。拋錯、reject、逾時（見opt.checkTimeoutMs）或回傳非物件視同查無使用者
+ * @param {Function} getUserByToken 輸入處理函數，函數會傳入使用者token，通過此函數處理後並回傳使用者資訊物件，須提供之欄位依身分種類而定：'id'以'app:'開頭者為系統服務用途之應用系統token，不屬於任何人，只須提供'id'與'isAdmin'，其餘欄位不檢查（沒有者請給null，不須填代用文字）；其餘皆為使用者，須提供'id'、'email'、'name'、'isAdmin'，各為非空字串。'isAdmin'限'y'或'n'。請勿讓任何使用者之'id'以'app:'開頭。本套件無自有使用者表，以此處所回之'isAdmin'判定系統管理者：'y'為系統管理者，'n'為一般使用者。API管理後台（登入檢查GET /api/getUserByToken與全部資料通道，含kpFunExt、表select、系統函數與上傳下載）只限系統管理者，非系統管理者一律被拒（後台登入檢查回固定錯誤鍵'errUserNotAdmin'；資料通道之連線閘回permission denied、請求本體__sysToken__為非系統管理者回'errUserIdMissing'，函數皆不執行；1.1.17起，見README Upgrade Notes）；一般使用者僅可用GET /api/getApisList?token=取得啟用中API之公開欄位清單。應用系統入口POST /syncAndReplaceTabs同樣以此處所回之'isAdmin'判定等級（1.1.18起，須為系統管理者，且使用者物件須通過與瀏覽端相同之欄位檢查，見README Upgrade Notes）。使用者物件可另提供'isApp'欄位：'y'表示此token為應用系統token之反查結果（使用者用途回所綁使用者之實際資料、系統服務用途回id為'app:<金鑰主鍵>'且'isAdmin'為'y'之身分），其餘為'n'或不給；本套件不據以判斷種類（只看'id'）與等級（只看'isAdmin'），僅隨使用者物件之拷貝原樣交給verifyClientUser與verifyAppUser供您區分。後台登入檢查GET /api/getUserByToken成功時只回'id'、'name'、'email'、'isAdmin'四個欄位（值為null者照樣回null；不原樣回傳此處所回之物件，password、description、isApp等不會出現於回應）。拋錯、reject、逾時（見opt.checkTimeoutMs）或回傳非物件視同查無使用者
  * @param {Function} verifyClientUser 輸入驗證瀏覽使用者身份之處理函數，函數會傳入使用者資訊物件之拷貝與入口名from字串，通過此函數識別後回傳布林值，允許使用者回傳true，反之回傳false。瀏覽端以token進入之入口皆會呼叫（外部應用入口POST /syncAndReplaceTabs改走verifyAppUser，前端靜態檔為公開）：登入檢查GET /api/getUserByToken（from為'getUserByToken'）、一般使用者取API清單GET /api/getApisList（from為'getApisList'），以及資料通道（kpFunExt、表select、系統函數與上傳下載，連線閘verifyConn，from為w-converhp之入口名：'main'、'upload-controller'、'upload-slice'、'download-get-filename'、'download-get-file'、'download'；1.1.16起，見README Upgrade Notes）。只有恰為（或Promise解析為）true才通過，回傳其他值（含1、'y'等真值）、拋錯、reject或逾時（見opt.checkTimeoutMs）皆視同拒絕。本套件已自行限制後台與資料通道只限系統管理者（getUserByToken所回之isAdmin為'y'者；此檢查在本函數之後，故本函數只能再收緊、不能放寬），本函數不必再以isAdmin判斷；可用來依from或自有名單再收緊，例如只放行'getUserByToken'與'main'，或排除特定帳號。政策若只允許部分入口，請依from區分
- * @param {Function} verifyAppUser 輸入驗證應用程序使用者身份之處理函數，函數會傳入使用者資訊物件之拷貝與入口名from字串（目前只有外部匯入POST /syncAndReplaceTabs，from為'syncAndReplaceTabs'；同一請求會呼叫兩次，收取請求本體之前與處理之前各一次；未通過者之本體不收取，回覆後即關閉連線，本體很大而仍在傳送之請求端可能只看到連線中斷），通過此函數識別後回傳布林值，允許使用者回傳true，反之回傳false。只有恰為（或Promise解析為）true才通過，回傳其他值（含1、'y'等真值）、拋錯、reject或逾時（見opt.checkTimeoutMs）皆視同拒絕。1.1.18起本套件已自行要求應用系統路由之呼叫者為系統管理者等級（getUserByToken所回之isAdmin為'y'者，即使用者token之系統管理者、綁定系統管理者之應用系統token、不綁使用者之系統服務用途應用系統token；綁定一般使用者者與一般使用者被拒），並要求使用者物件欄位齊備（'id'、'email'、'name'、'isAdmin'，與瀏覽端同一檢查）；此檢查在本函數之後，故本函數只能再收緊、不能放寬，不必再以isAdmin判斷
+ * @param {Function} verifyAppUser 輸入驗證應用程序使用者身份之處理函數，函數會傳入使用者資訊物件之拷貝與入口名from字串（目前只有外部匯入POST /syncAndReplaceTabs，from為'syncAndReplaceTabs'；同一請求會呼叫兩次，收取請求本體之前與處理之前各一次；未通過者之本體不收取，回覆後即關閉連線，本體很大而仍在傳送之請求端可能只看到連線中斷），通過此函數識別後回傳布林值，允許使用者回傳true，反之回傳false。只有恰為（或Promise解析為）true才通過，回傳其他值（含1、'y'等真值）、拋錯、reject或逾時（見opt.checkTimeoutMs）皆視同拒絕。1.1.18起本套件已自行要求應用系統路由之呼叫者為系統管理者等級（getUserByToken所回之isAdmin為'y'者，即使用者token之系統管理者、綁定系統管理者之應用系統token、不綁使用者之系統服務用途應用系統token；綁定一般使用者者與一般使用者被拒），並要求使用者物件欄位齊備（所需欄位見getUserByToken，與瀏覽端同一檢查）；此檢查在本函數之後，故本函數只能再收緊、不能放寬，不必再以isAdmin判斷
  * @param {Object} [opt={}] 輸入設定物件，預設{}。w-serv-orm 1.1.9 起移除之 useCheckUser、getUserById、useExcludeWhenNotAdmin 不再支援：未給、null 或 false 照常，給予其他值時建構即拋錯（訊息取自 w-serv-orm 之 checkOptRemoved）
  * @param {Integer} [opt.serverPort=11005] 輸入伺服器通訊port，須為1至65535之整數（可為數字字串），未給(undefined或null)時取預設11005，有給但無效時建構即拋錯'invalid opt.serverPort'，預設11005
  * @param {Object} [opt.webName={}] 輸入站台名稱物件，至少包含語系eng與cht鍵的名稱，預設{}
@@ -112,11 +113,11 @@ import ds from '../src/schema/index.mjs'
  *
  * let getUserByToken = async (token) => {
  *     // return {} //測試無法登入
- *     if (token === '{token-for-application}') { //提供外部應用系統作為存取使用者(系統服務用途: 不綁使用者，須為系統管理者等級才可呼叫POST /syncAndReplaceTabs)
+ *     if (token === '{token-for-application}') { //提供外部應用系統作為存取使用者(系統服務用途: 不綁使用者，id須以'app:'開頭，只須提供id與isAdmin，須為系統管理者等級才可呼叫POST /syncAndReplaceTabs)
  *         return {
  *             id: 'app:id-for-application',
- *             name: 'application',
- *             email: 'application@example.com',
+ *             name: 'application', //選用: 金鑰名稱，沒有者為null
+ *             email: null, //不屬於任何人，沒有信箱
  *             isApp: 'y', //選用: 'y'為應用系統token之反查結果，本套件不據以判斷等級，僅原樣交給verifyClientUser與verifyAppUser
  *             isAdmin: 'y',
  *         }
@@ -437,7 +438,9 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     }
 
 
-    //checkUser（console 只印使用者物件之鍵名與欄位型別，不印值：id、email、name 為個資，isAdmin 之值為部署方回傳值；ADR-057，取代 ADR-033／048 之記錄不修）
+    //checkUser：反查結果之欄位檢查。先認定身分種類（isSystemAppId），再依種類檢查必要欄位（R-APPLEVEL-01，ADR-067）：
+    //系統服務用途不屬於任何人，只有 id、isAdmin 必要，email、name 不讀（簽發端給 null，較舊之簽發端給其他文字，結果皆相同）；其餘身分為使用者，id、email、name、isAdmin 皆必要。
+    //console 只印使用者物件之鍵名與欄位型別，不印值：id、email、name 為個資，isAdmin 之值為部署方回傳值（ADR-057，取代 ADR-033／048 之記錄不修）
     let checkUser = async(user) => {
         let id = get(user, 'id', '')
         if (!isestr(id)) {
@@ -445,17 +448,19 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
             console.log('can not get the userId')
             return Promise.reject('errUserIdMissing')
         }
-        let email = get(user, 'email', '')
-        if (!isestr(email)) {
-            console.log('user', getDiagShape(user))
-            console.log('can not get the email of user')
-            return Promise.reject('errUserEmailMissing')
-        }
-        let name = get(user, 'name', '')
-        if (!isestr(name)) {
-            console.log('user', getDiagShape(user))
-            console.log('can not get userName')
-            return Promise.reject('errUserNameMissing')
+        if (!isSystemAppId(id)) {
+            let email = get(user, 'email', '')
+            if (!isestr(email)) {
+                console.log('user', getDiagShape(user))
+                console.log('can not get the email of user')
+                return Promise.reject('errUserEmailMissing')
+            }
+            let name = get(user, 'name', '')
+            if (!isestr(name)) {
+                console.log('user', getDiagShape(user))
+                console.log('can not get userName')
+                return Promise.reject('errUserNameMissing')
+            }
         }
         let isAdmin = get(user, 'isAdmin', '')
         if (isAdmin !== 'y' && isAdmin !== 'n') {
@@ -614,12 +619,12 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     //與系統服務用途（不綁使用者，反查回 id 'app:<金鑰主鍵>'、isAdmin 'y'，能用系統管理者之服務）。本套件不簽發 token 亦不分辨用途，一律以反查之 isAdmin 判等級（與 assertAdmin 同一判準）：
     //綁一般使用者者與一般使用者同被拒、綁系統管理者者與系統管理者同放行、系統服務用途放行；是否簽發系統服務用途或綁系統管理者之應用系統 token 由專案方負責。
     //欄位檢查（getTokenUser→checkUser）：改造前本函數只 findTokenUser、不檢查欄位（虛擬應用使用者可只給 id）。等級取自 isAdmin、稽核欄 userIdUpdate 取自 id，
-    //故反查結果須與瀏覽端同一規則（id／email／name 非空字串、isAdmin 限 'y'／'n'）：缺欄或值非 'y'／'n'（如 'Y'）屬部署設定錯誤，不能靜默當成一般使用者（日後誤改判準時甚至當成系統管理者），
+    //故反查結果須與瀏覽端同一規則（所需欄位依身分種類而定，見 checkUser；isAdmin 限 'y'／'n'）：缺欄或值非 'y'／'n'（如 'Y'）屬部署設定錯誤，不能靜默當成一般使用者（日後誤改判準時甚至當成系統管理者），
     //也不另寫第二份欄位規則（一個規則一處）；不通過回既有之 errUser…Missing 鍵，部署方鉤子零呼叫。
     //順序：認證在前、授權在後、等級最後——部署方 verifyAppUser 照舊先被呼叫，只能再收緊、不能放寬；交給鉤子者為淺拷貝（同 authToken）：鉤子改寫傳入之物件（如把 isAdmin 改為 'y'）不影響等級判斷。
     //不通過 reject 'errUserNoPermission'（部署方否決）或 'errUserNotAdmin'（等級不足），由路由邊界 wrapRouteErrLog 記 srLog；回應不回顯 token 與使用者資料。
     let getAndVerifyAppUser = async (token, from = '') => {
-        //基於token查找app使用者, 會基於外部getUserByToken進行查找, 故getUserByToken須提供欄位齊備之使用者（含針對應用系統所產生之虛擬使用者，w-web-sso 之系統服務用途即是）
+        //基於token查找app使用者, 會基於外部getUserByToken進行查找, 故getUserByToken須提供欄位齊備之身分（使用者四欄，系統服務用途只須 id 與 isAdmin，見 checkUser）
 
         //getTokenUser（findTokenUser＋checkUser）
         let user = await getTokenUser(token)

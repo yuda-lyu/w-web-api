@@ -64,7 +64,7 @@
     - 測試資料：預設第一筆「取得API清單」（description=「API管理中心取得API清單資訊」、version=v1、levels=API、keywords=`API;center`、state=ok、creator=apis-system、dataSource=apis-data）。
     - 操作：載入頁面（預設選第一筆）。
     - 驗證：
-      1. 語意：標頭顯示 name=「取得API清單」、url 含 `getAPIsList`、description=「API管理中心取得API清單資訊」；pills 顯示 version「v1」、levels「API」、keywords 切為兩個 chip「API」與「center」、state「ok」、creator「apis-system」、dataSource「apis-data」（各 pill 標籤依語系）。
+      1. 語意：標頭顯示 name=「取得API清單」、url 含 `getAPIsList`、description=「API管理中心取得API清單資訊」；pills 顯示 version「v1」、levels「API」、keywords 切為兩個 chip「API」與「center」、state「ok」、creator「apis-system」、dataSource「apis-data」（各 pill 標籤依語系）。某欄位沒有值（空字串、`null`、未給、非字串，或 keywords 切開後沒有任何詞）時，該欄位之標籤整個不顯示，其餘標籤不變（2027-01-01，ADR-068；由 `unit-emptyFields` 守之，本案之資料六欄皆有值）。
       2. 視覺：整頁、紅框分別標注標頭（標題、網址晶片、說明之聯集）與 pills（各 pill 之聯集），2 張 baseline `test/pics/display/display-{eng,cht}-E2E-005-header.png`、`...-E2E-005-pills.png` 視覺一致（pixelmatch 反鋸齒感知 + maxDiffPixels 容差，非 byte-exact）。
          - 修改留痕（2026-09-28）：原載「紅框分別標注標頭與 pills」而兩框皆為整欄寬（標頭右側約 640px、pills 右側約 350px 空白一併框入）→ 改為框內容聯集，依據同 E2E-004。
     - 雙語：eng / cht 各一輪。
@@ -176,7 +176,7 @@
 004      後端取 token user：注入之 getUserByToken 經 wrapInjected 包裝，上游拋錯或 reject 視同查無（ADR-033）  [server/WWebApi.mjs:266]
              token==='sys' 直接回傳系統管理者 user  [srv.mjs:57-59]
              查無使用者（token 非字串，或回傳非非空物件）: reject('errUserNotFound')  [server/WWebApi.mjs:384-401]
-             驗證 user 欄位 id/email/name/isAdmin  [server/WWebApi.mjs:351-378]
+             驗證 user 欄位：先以 id 之保留前綴 app: 認定種類（isSystemAppId）；系統服務用途只驗 id、isAdmin，其餘（使用者）驗 id/email/name/isAdmin（2027-01-01，ADR-067）  [server/WWebApi.mjs:checkUser][server/isSystemAppId.mjs]
                  欄位不合: reject('errUserIdMissing'/'errUserEmailMissing'/'errUserNameMissing'/'errUserRoleMissing')  [server/WWebApi.mjs:356,362,368,375]
              部署方授權（注入之 verifyClientUser(user 之拷貝, 'getUserByToken') 同經 wrapInjected，拋錯或 reject 視同無權限）  [srv.mjs:verifyClientUser][server/WWebApi.mjs:505,712]
                  未授權: reject('errUserNoPermission')
@@ -198,7 +198,7 @@
 015  WTree 渲染左樹（分類標題 + 葉節點 method badge + 名稱）  [src/components/LayoutContent.vue:65-108]
 016  右側 mode 預設 'docs'，顯示 apiSelect 的 Docs 面板  [src/components/LayoutContent.vue:144-152,349]
 017      標頭：method badge / op-title 名稱 / op-path url / 描述  [src/components/LayoutContent.vue:161-164]
-018      metadata pills：version / levels / keywords（分號切 chip）/ state / creator / dataSource  [src/components/LayoutContent.vue:167-173,383-391]
+018      metadata pills：version / levels / keywords（分號切 chip）/ state / creator / dataSource；沒有值之欄位不顯示其標籤（hasVal；ADR-068）  [src/components/LayoutContent.vue:167-173,383-391]
 019      左欄：docInput + docOutputFields（MdPanel 渲染 md）  [src/components/LayoutContent.vue:179-186]
 020      右 code rail：docRequest（cURL）+ resTitle（200 OK，JSON 高亮）  [src/components/LayoutContent.vue:190-199]
 ```
@@ -243,6 +243,7 @@
 - **粒度**：
   - 樹就緒判準＝同時出現「取得API清單」與「取得寵物清單」（只看第一筆會過早滿足）。
   - keywords 以分號 `;` 切為多個 chip；空字串過濾。
+  - 六個中繼資料標籤以「有值」為顯示條件：沒有值者整個標籤不顯示，不以「無」字樣代之（ADR-068）。
   - 樹過濾比對 name/keywords/url/levels/method 五欄（toLowerCase）。
   - docs 子區塊（標頭/pills/參數/程式碼）各產一張紅框整頁 baseline（紅框標注該區塊），不再共用 E2E-001。
 - **邊界**：

@@ -106,6 +106,15 @@
 
 **改動範圍 → 測試檔**: 改 `server/wrapInjected.mjs`、`server/outKey.mjs`、`WWebApi.mjs` 之路由／函數／檢查函數／選項讀取 → 上列 unit 與 api 各檔 + `api-accessMatrix`、`api-connGate`、`api-adminOnly`、`api-import`; **新增或改名路由、kpFunExt 函數、表操作**者, 同改 `test/tools/accessTable.mjs` 與 `api-accessMatrix`(未改即紅); 改 `LayoutContent.vue` 之 `WDrawer` → `e2e-display`。
 
+## 身分種類先於欄位檢查、沒有值之標籤不顯示之測試(2027-01-01, ap2149, ADR-067、ADR-068)
+
+| 測試檔 | 層 | 內容 |
+|---|---|---|
+| `test/api-accessMatrix.test.mjs`「身分種類先於欄位檢查」 | api | `id` 以 `app:` 開頭者 × `email`、`name` 之 5 種值(`null`、未給、空字串、佔位文字、一般字串) × 各入口, 結果全部相同; `isAdmin` 仍限 `'y'`、`'n'`; 不以 `app:` 開頭者四欄檢查與改前逐格相同; 登入檢查之回應與日誌(埠 8574; 反查物件由 `apiHarness` 之 `objToken` 帶入子行程) |
+| `test/unit-emptyFields.test.mjs` | unit | EF-001～005: 以真實元件之樣板求值(`vueLoad` 之 `getRender`、`getVNodes`、`getVText`), 六個標籤逐一給 5 種沒有值者, 該標籤不出現而其餘不變; 登入者姓名、信箱為 `null` 者標題列不出現 `null` 字樣 |
+
+**改動範圍 → 測試檔**: 改 `WWebApi.mjs` 之 `checkUser` 或 `isSystemAppId.mjs` → `api-accessMatrix`、`api-adminOnly`、`api-connGate`; 改 `LayoutContent.vue` 之標籤列或 `Layout.vue` 之登入者區 → `unit-emptyFields`、`e2e-display`.
+
 ## 建構選項逐項明定、路徑定案、以檔名開頁之測試(2027-01-01, wa2079, ADR-066)
 
 | 測試檔 | 層 | 內容 |

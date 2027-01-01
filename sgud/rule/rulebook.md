@@ -10,14 +10,14 @@
 |---|---|---|
 | `rulebook_test.md` | 測試 | 測試配置、e2e 落地映射、**e2e 分組多開與全套跑法(R-SHARD-01~07)**、**e2e 單開自動換埠(R-E2E-PORT-01)**、**dev server `/api` proxy 重用連線(R-E2E-PROXY-01)**〔2026-12-26 續拆:本檔現留 〈測試配置〉、〈e2e 落地映射〉、〈全套跑法〉、〈規則與站點〉、R-E2E-PORT-01、R-E2E-PROXY-01、R-E2E-DISTGUARD-01;其餘見下列各列〕 |
 | `rulebook_test_sync.md` | 多人同時編輯與外部匯入之測試、外部列受保護之測試 | 〈多人同時編輯與外部匯入之測試〉、〈外部列受保護之測試〉 |
-| `rulebook_test_backend.md` | 只限系統管理者、系統函數收緊、診斷輸出、統計之未來時間桶、入口檢測與瀏覽器 console、日誌遮罩之測試 | 〈建構選項逐項明定、路徑定案、以檔名開頁之測試〉、〈後台與資料通道只限系統管理者、以 token 取 API 清單之測試〉、〈系統函數收緊之測試〉、〈w-serv-orm 診斷輸出轉入 srLog 之測試〉、〈統計輸出之未來時間桶之測試〉、〈timeLength／timeNow 入口檢測與瀏覽器 consol〉、〈伺服器日誌遮罩之測試〉 |
+| `rulebook_test_backend.md` | 只限系統管理者、系統函數收緊、診斷輸出、統計之未來時間桶、入口檢測與瀏覽器 console、日誌遮罩之測試 | 〈身分種類先於欄位檢查、沒有值之標籤不顯示之測試〉、〈建構選項逐項明定、路徑定案、以檔名開頁之測試〉、〈後台與資料通道只限系統管理者、以 token 取 API 清單之測試〉、〈系統函數收緊之測試〉、〈w-serv-orm 診斷輸出轉入 srLog 之測試〉、〈統計輸出之未來時間桶之測試〉、〈timeLength／timeNow 入口檢測與瀏覽器 consol〉、〈伺服器日誌遮罩之測試〉 |
 | `rulebook_backend.md` | 後端與外部同步 | 後端錯誤契約、w-serv-orm 設定／資料通道／外部同步／生命週期、打包後之可用性、**統計資訊之輸出上界(R-STA-FUTURE-01)**、**統計資訊之 `timeLength`／`timeNow` 入口檢測(R-STA-TIMELENGTH-01)**、**列舉函數之層數(wsemi 1.9.80 起省略即窮舉, 呼叫處明給 `levelLimit`; R-FS-LEVEL-01)**、迭代使用端傳入之物件與使用端字串鍵(R-OBJ-ITER-01、R-KEY-01)、〔跨套件規格〕〔2026-12-26 續拆:本檔現留 〈後端錯誤契約〉、〈w-serv-orm 設定、資料通道、外部同步與生命週期〉、〈打包後之可用性〉、〈迭代使用端傳入之物件與使用端字串鍵〉(R-OBJ-ITER-01、R-KEY-01)、〈統計資訊之輸出上界〉(R-STA-FUTURE-01)、〈統計資訊之 timeLength／opt.timeNow 入口檢測〉(R-STA-TIMELENGTH-01)、〈列舉函數之層數〉(R-FS-LEVEL-01)、〈跨套件規格〉;其餘見下列各列〕 |
 | `rulebook_backend_auth.md` | 連線閘、執行身分、Bearer 方案、只限系統管理者、角色用詞、系統函數 | R-CONNGATE-01、R-EXECID-01、R-AUTHSCHEME-01、R-ADMINONLY-01、R-TERM-ADMIN-01、R-SYSFUNCS-01 |
 | `rulebook_backend_route.md` | 應用系統路由之系統管理者等級與後台登入檢查之回應欄位、以 token 取 API 清單、代發目標之限制 | R-APPLEVEL-01、R-PUBLICAPIS-01、R-PROXYTARGET-01 |
 | `rulebook_backend_check.md` | 部署方檢查函數、匯入前之呼叫者驗證、授權對照表、失敗出口、選項讀取、路徑定案、語系文字擴充、代發請求之上限(2026-12-28 新建) | R-CHECK-01、R-SYNC-PREAUTH-01、R-ACCESS-01、R-OUTKEY-01、R-OPT-01、R-PATH-01、R-LANG-EXT-01、R-PROXYLIMIT-01 |
 | `rulebook_backend_diag.md` | 權杖外洩防護、console 診斷、w-serv-orm 診斷輸出轉入 srLog、srLog 之遮罩 | 〈權杖外洩防護〉、R-CONSOLE-01、R-CONSOLE-NOVAL-01、R-ORMDIAG-01、R-LOG-01～R-LOG-03 |
 | `rulebook_backend_import.md` | 外部同步契約、外部匯入、逐筆寫入失敗、外部列受保護 | 〈外部同步契約〉、R-IMPORT-01、R-ORMFAIL-01、R-EXT-LOCK-01 |
-| `rulebook_ui.md` | 前端 UI | 上方標題列 RWD、計算高度之容器、按鈕雙擊防護、連線位址不含檔名(R-URL-BASE-01) |
+| `rulebook_ui.md` | 前端 UI | 上方標題列 RWD、計算高度之容器、按鈕雙擊防護、連線位址不含檔名(R-URL-BASE-01)、沒有值之欄位不顯示其標籤(R-EMPTY-FIELD-01) |
 | `rulebook_gaps.md` | 已知缺口與待辦 | 已知缺口 / 待辦(現況摘要見 `../state/state.md`) |
 | `rulebook_concurrency.md` | 多人同時編輯(原則 10) | 欄位三分類、寫入者全集、前端資料流、寫入契約草案、同步穩定識別、現存缺陷實證、第二波實作規劃(2026-10-22 inv01 盤點新建); **§9 實作結果與規則(2026-10-23 api-run01: R-CONC-01~06、V1~V14 驗收對照)**〔2026-12-26 續拆:本檔現留 〈多人同時編輯〉、§1 欄位三分類、§2 寫入者全集、§3 前端資料流與草稿被覆蓋之路徑、§4 寫入契約草案、§5 外部同步之穩定來源識別;其餘見下列各列〕 |
 | `rulebook_concurrency_impl.md` | 現存缺陷實證、第二波實作規劃、決定與待裁示、實作結果與規則(R-CONC-01～R-CONC-06、V1～V14 驗收對照) | §6 現存缺陷實證、§7 第二波實作規劃、§8 決定與待裁示、§9 實作結果與規則 |

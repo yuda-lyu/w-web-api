@@ -1,6 +1,6 @@
 {
   "name": "w-web-api",
-  "version": "1.1.137",
+  "version": "1.1.138",
   "description": "管理API清單與說明文件並提供線上測試之網站服務",
   "main": "dist/w-web-api.umd.js",
   "engines": {
@@ -17,7 +17,7 @@
     "w-serv-orm": "^1.1.101",
     "w-syslog": "^1.0.114",
     "w-ui-loginout": "^1.0.115",
-    "wsemi": "^1.9.135"
+    "wsemi": "^1.9.136"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -34,7 +34,7 @@
     "vuex": "^3.6.2",
     "w-orm-lmdb": "^1.0.132",
     "w-package-tools": "^1.1.50",
-    "w-package-tools-e2e": "^1.0.108",
+    "w-package-tools-e2e": "^1.0.109",
     "w-screenctl": "^1.0.115"
   },
   "scripts": {

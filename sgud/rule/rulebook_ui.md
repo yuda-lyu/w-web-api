@@ -54,3 +54,12 @@
 
 - **盤點指令**: `git grep -nE "location\.(pathname|href|origin|search)" -- src`(應 4 行: 上表第 2～4 列; `getUrlBase.mjs` 以參數 `loc` 讀取, 不在其中).
 - **驗證**: `unit-getUrlBase` UB-001(各種網址)、UB-002(`main.js` 之接線); `e2e-init` E2E-007(真瀏覽器以 `/index.html` 開頁).
+
+## 沒有值之欄位(2027-01-01, ADR-068)
+
+### R-EMPTY-FIELD-01 文件頁之中繼資料標籤, 沒有值者整個標籤不顯示
+
+- **規則**: 標籤之顯示條件看欄位本身之值(`hasVal(key)`: 非空字串), 不看 `$ui.gv(...)` 之回傳——`gv` 對空值回「無」字樣, 作條件時恆成立. `gv` 只用於顯示文字.
+- **站點全集**: `src/components/LayoutContent.vue` 之 `version`、`levels`、`state`、`creator`、`dataSource` 五處經 `hasVal`; `keywords` 以 `keywordsList.length` 判斷(同義). 皆已套.
+- **盤點指令**: `git grep -nE "v-if=.[^>]*gv[(]" -- src`(應為空); `git grep -n "hasVal" -- src`(應 6 行: 標籤 5、方法之定義 1).
+- **驗證**: `unit-emptyFields`.
