@@ -1,6 +1,6 @@
 //api-syncIter：POST /syncAndReplaceTabs?keyTable=apis 之 base64 自動還原——列物件含數字 length 欄位（R-OBJ-ITER-01）
 //
-// 依據：CLAUDE_rulebook.md「R-OBJ-ITER-01」；外部同步契約（ADR-031）：rows 內以 `base64:` 為前綴之字串欄位於寫入前還原為原字串。
+// 依據：sgud/rule/rulebook_backend.md「R-OBJ-ITER-01」；外部同步契約（ADR-031）：rows 內以 `base64:` 為前綴之字串欄位於寫入前還原為原字串。
 //   - 列物件由外部應用送入（已授權之呼叫者），欄位名可為任意字串，含 `length`；
 //   - 修改前還原以 lodash each 走訪列物件：具非負整數 length 之物件改走索引 0..length-1，真實欄位被略過（base64 還原靜默失效，
 //     字面 `base64:SGVsbG8=` 原樣入庫）；length 極大時（2^32-1）單一同步 each 空轉數十秒，阻塞事件迴圈（整個後端停擺）。

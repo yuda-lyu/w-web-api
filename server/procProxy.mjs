@@ -6,6 +6,7 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
 import isnum from 'wsemi/src/isnum.mjs'
+import setOwnKey from 'wsemi/src/setOwnKey.mjs'
 import maskDiagToken from 'wsemi/src/maskDiagToken.mjs'
 import maskDiagHttpUrl from 'wsemi/src/maskDiagHttpUrl.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
@@ -400,7 +401,7 @@ function procProxy(opt = {}) {
             //標頭名由目標伺服器決定(可為 __proto__ 等原型鍵名): 一律以自有資料屬性保存(一般指派 resHeaders['__proto__'] = v 會被忽略而遺失該標頭, R-KEY-01)
             let resHeaders = {}
             res.headers.forEach((v, k) => {
-                Object.defineProperty(resHeaders, k, { value: v, writable: true, enumerable: true, configurable: true })
+                setOwnKey(resHeaders, k, v)
             })
             let cookies = res.headers.getSetCookie()
             if (cookies.length > 0) {

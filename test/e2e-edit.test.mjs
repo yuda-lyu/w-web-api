@@ -18,6 +18,7 @@ import assert from 'assert'
 import path from 'path'
 import {
     startServersOnce,
+    warmBrowserOnce,
     captureStableWithBox,
     waitMutationSettled,
     waitUntilExist,
@@ -29,7 +30,7 @@ import {
     launchBrowser,
     REGEN
 } from './tools/e2e-setup.mjs'
-import { runBaselineCase, createBaselineGate, openCasePage, itemsUnionBox } from './tools/e2eLib.mjs'
+import { runBaselineCase, createBaselineGate, openCasePage, itemsUnionBox, LAUNCH_HOOK_TIMEOUT_MS } from './tools/e2eLib.mjs'
 
 
 let FLOW = 'edit'
@@ -400,8 +401,9 @@ describe('e2e-edit (API 編輯)', function() {
     this.timeout(240000)
 
     before(async function() {
-        this.timeout(180000)
+        this.timeout(LAUNCH_HOOK_TIMEOUT_MS)
         await startServersOnce()
+        await warmBrowserOnce()
     })
 
     //每 case 之 DB 重置與全新 browser 由 runCase 負責（原 beforeEach / afterEach），--grep 單跑亦同。

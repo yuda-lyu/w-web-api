@@ -18,6 +18,7 @@ import assert from 'assert'
 import path from 'path'
 import {
     startServersOnce,
+    warmBrowserOnce,
     captureStableWithBox,
     waitUntilExist,
     typeIntoInput,
@@ -30,7 +31,7 @@ import {
     restartBackend,
     REGEN
 } from './tools/e2e-setup.mjs'
-import { runBaselineCase, createBaselineGate, openCasePage, itemsUnionBox } from './tools/e2eLib.mjs'
+import { runBaselineCase, createBaselineGate, openCasePage, itemsUnionBox, LAUNCH_HOOK_TIMEOUT_MS } from './tools/e2eLib.mjs'
 import { T, fieldRowBox, searchInput, waitSaveModal, clickModalOk, dbRow, otherImport, installRpcCapture } from './tools/e2eEditHelpers.mjs'
 import { fieldsExternal } from '../src/schema/contracts/apis.mjs'
 
@@ -628,8 +629,9 @@ describe('e2e-external (API 編輯: 外部列受保護)', function() {
     this.timeout(240000)
 
     before(async function() {
-        this.timeout(180000)
+        this.timeout(LAUNCH_HOOK_TIMEOUT_MS)
         await startServersOnce()
+        await warmBrowserOnce()
     })
 
     after(async function() {

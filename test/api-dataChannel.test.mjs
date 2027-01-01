@@ -1,4 +1,4 @@
-//api-dataChannel：資料通道之表操作授權（CLAUDE_rulebook.md R-DC-1；ADR-038）——真後端（srv.mjs，11005）直打 w-converhp /api/main，驗端到端不變式。
+//api-dataChannel：資料通道之表操作授權（sgud/rule/rulebook_backend.md R-DC-1；ADR-038）——真後端（srv.mjs，11005）直打 w-converhp /api/main，驗端到端不變式。
 //w-serv-webdata 1.1.7 起 useDbOrm=true 必給 authorizeExec（未給即建構拋錯，後端起不來）；本套件只綁同步所需之 apis.select，
 //寫入一律經 kpFunExt 之 saveApi／deleteApi（驗證、funNew、lockSave、kmx，ADR-034）。原綁之 apis.insert／save／del 使直打者可繞過上述防護。
 //操作者 'sys'（srv.mjs 開發捷徑，NODE_ENV!=='production'）。跑法：npx mocha test/api-dataChannel.test.mjs --timeout 180000（須在測試鎖下）

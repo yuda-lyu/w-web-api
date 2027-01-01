@@ -1,4 +1,4 @@
-//unit-dataChannel：資料通道之選項（server/getOptDataChannel.mjs；CLAUDE_rulebook.md R-DC-1、R-ERR-1；ADR-038）。
+//unit-dataChannel：資料通道之選項（server/getOptDataChannel.mjs；sgud/rule/rulebook_backend.md R-DC-1、R-ERR-1；ADR-038）。
 //以實際選項建構 w-serv-webdata 伺服端（事件物件用 wsemi evem，不連線、不開埠），以 execute 事件模擬前端呼叫（w-converhp 之契約：func、input、pm）。
 //R-DC-1：w-serv-webdata 1.1.7 起 useDbOrm=true 必給 authorizeExec；表操作只綁 select（同步所需），寫入只經 kpFunExt；
 //  authorizeExec 只放行 userId 非空字串之 select，其餘記 srLog 後 reject 'errUserNoPermission'。

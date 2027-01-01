@@ -15,7 +15,10 @@ let fpChild = path.resolve(fdTools, 'apiServerChild.mjs')
 //files: 啟動前寫入子行程 cwd 之檔案（相對路徑 → 內容，如 { 'dist/index.tmp': '…' }），供需要前端靜態檔之測試（子行程以 cwd 下之 dist 供應 /{file*}）
 //pipeOut: true 時收集子行程之 stdout／stderr（getOut() 取全文; 預設不收, 同原行為 stdio 'ignore'），供斷言「console 沒有多出（或沒有）某輸出」
 //env: 只給子行程的額外環境變數（如 { API_SERVER_MODULE: <被測後端副本> }，不改測試行程本身之 process.env，免影響同一 mocha 行程內後續讀該變數之測試檔）; 預設不給＝繼承
-async function startApiServer({ name, port, opt = null, files = null, pipeOut = false, env = null }) {
+//mtimes: 上列 files 中須指定修改時刻者（相對路徑 → Date），供斷言「內容相同者不重寫」
+//links: 為上列 files 之檔另建硬連結（連結之相對路徑 → 既有檔之相對路徑），供斷言「以改名就位」：就地覆寫者連結之內容隨之改變，改名就位者連結仍為舊內容；
+//  既有檔一欄以 / 結尾者為資料夾：建立該夾並另建指向它之目錄連結，供「路徑忽然不存在」之案（只移除連結，夾內之檔與其寫入者不受影響）
+async function startApiServer({ name, port, opt = null, files = null, pipeOut = false, env = null, mtimes = null, links = null }) {
 
     let cwd = path.resolve(fdTools, '..', '_tmp', name)
     fs.rmSync(cwd, { recursive: true, force: true })
@@ -24,6 +27,19 @@ async function startApiServer({ name, port, opt = null, files = null, pipeOut = 
         let fp = path.resolve(cwd, fn)
         fs.mkdirSync(path.dirname(fp), { recursive: true })
         fs.writeFileSync(fp, content, 'utf8')
+    }
+    for (let [fn, t] of Object.entries(mtimes || {})) {
+        fs.utimesSync(path.resolve(cwd, fn), t, t)
+    }
+    for (let [fn, fnSrc] of Object.entries(links || {})) {
+        let fpSrc = path.resolve(cwd, fnSrc)
+        if (fnSrc.endsWith('/')) {
+            fs.mkdirSync(fpSrc, { recursive: true })
+            fs.symlinkSync(fpSrc, path.resolve(cwd, fn), 'junction')
+        }
+        else {
+            fs.linkSync(fpSrc, path.resolve(cwd, fn))
+        }
     }
 
     let base = `http://127.0.0.1:${port}`
@@ -114,10 +130,6 @@ async function startApiServer({ name, port, opt = null, files = null, pipeOut = 
     let setFailItems = async (value) => {
         await ipc('failItems', { value })
     }
-    //setCwd: 改子行程之目前目錄(相對於其當時者)
-    let setCwd = async (value) => {
-        await ipc('chdir', { value })
-    }
     //setBadRows: 注入讀回之列有拋錯之欄位, value 如 { select: 1 }, 見 apiServerChild 之 mkBadRow
     let setBadRows = async (value) => {
         await ipc('badRows', { value })
@@ -170,7 +182,7 @@ async function startApiServer({ name, port, opt = null, files = null, pipeOut = 
         fs.rmSync(cwd, { recursive: true, force: true })
     }
 
-    return { base, cwd, fun, sync, list, wipe, seed, setDelays, setFails, setFailItems, setBadRows, setCwd, getOps, getVerifyCalls, getVerifyAppCalls, setHook, getRoutes, getOut, now, stop }
+    return { base, cwd, fun, sync, list, wipe, seed, setDelays, setFails, setFailItems, setBadRows, getOps, getVerifyCalls, getVerifyAppCalls, setHook, getRoutes, getOut, now, stop }
 }
 
 

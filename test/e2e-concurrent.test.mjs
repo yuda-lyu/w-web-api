@@ -1,4 +1,4 @@
-//e2e：API 編輯之多人同時編輯——草稿保護與逐列基準（原則 10；規格 C:\opensrcOper\dspec\多人同時編輯之寫入契約.md 第 8 節；rulebook_concurrency.md §3、§7.3；spec/流程_編輯API.md E2E-006～E2E-012；ADR-043）
+//e2e：API 編輯之多人同時編輯——草稿保護與逐列基準（原則 10；跨套件規格〈多人同時編輯之寫入契約〉第 8 節；rulebook_concurrency.md §3、§7.3；spec/流程_編輯API.md E2E-006～E2E-012；ADR-043）
 //
 //重要流程（spec bullets）：
 //- E2E-006：編輯中他人更新「無關」之 API → 草稿與基準不變、無提示（P1）。
@@ -26,6 +26,7 @@ import { buildBaseline } from 'w-serv-orm/src/baseline.mjs'
 import contract from '../src/schema/contracts/apis.mjs'
 import {
     startServersOnce,
+    warmBrowserOnce,
     captureStableWithBox,
     waitUntilExist,
     typeIntoInput,
@@ -35,7 +36,7 @@ import {
     launchBrowser,
     REGEN
 } from './tools/e2e-setup.mjs'
-import { runBaselineCase, createBaselineGate, openCasePage, itemsUnionBox } from './tools/e2eLib.mjs'
+import { runBaselineCase, createBaselineGate, openCasePage, itemsUnionBox, LAUNCH_HOOK_TIMEOUT_MS } from './tools/e2eLib.mjs'
 import { T, fieldRow, fieldInput, fieldTextarea, fieldRowBox, searchInput, staleBanner, waitStaleBanner, waitSaveModal, clickModalOk, dbRow, otherSave, otherDelete, installRpcCapture, installPushHold } from './tools/e2eEditHelpers.mjs'
 
 
@@ -741,8 +742,9 @@ describe('e2e-concurrent (API 編輯: 多人同時編輯之草稿保護)', funct
     this.timeout(240000)
 
     before(async function() {
-        this.timeout(180000)
+        this.timeout(LAUNCH_HOOK_TIMEOUT_MS)
         await startServersOnce()
+        await warmBrowserOnce()
     })
 
     after(async function() {

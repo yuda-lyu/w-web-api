@@ -8,7 +8,7 @@
 
 | 規則 | 站點全集 | 判準 | 盤點指令 |
 |---|---|---|---|
-| 測試檔一律 `test/*.test.mjs`, 前綴 `e2e-` / `api-` / `unit-`, 不開子目錄 | `test/` 一層之 `*.test.mjs` | 已套(30 檔: api 6、e2e 5、unit 19; 無其他前綴; 2026-10-20 第 93 項後計, 新增 `unit-staFreq`; 同日第 90 項後 29 檔計, 新增 `api-syncIter`、`unit-jsonToKvPairs`、`unit-apiTreePath`、`unit-iterSites`(R-OBJ-ITER-01 / R-KEY-01); 2026-10-14 計, 新增 `unit-resolveShellWorker`(X1, ADR-039)、`api-dataChannel`、`api-lifecycle`、`unit-wwebapi-opt`、`unit-dataChannel`、`unit-syncRows`、`unit-wwebapi-lifecycle`(ADR-038); 2026-09-29 新增 `api-doubleclick`、`unit-submitGuard`、`unit-lockSave`) | `ls test/*.test.mjs` |
+| 測試檔一律 `test/*.test.mjs`, 前綴 `e2e-` / `api-` / `unit-`, 不開子目錄 | `test/` 一層之 `*.test.mjs` | 已套(2027-01-01 計 79 檔: api 25、e2e 8、unit 46; 無其他前綴; 以下為各次新增之紀錄: 30 檔時, 2026-10-20 第 93 項後計, 新增 `unit-staFreq`; 同日第 90 項後 29 檔計, 新增 `api-syncIter`、`unit-jsonToKvPairs`、`unit-apiTreePath`、`unit-iterSites`(R-OBJ-ITER-01 / R-KEY-01); 2026-10-14 計, 新增 `unit-resolveShellWorker`(X1, ADR-039)、`api-dataChannel`、`api-lifecycle`、`unit-wwebapi-opt`、`unit-dataChannel`、`unit-syncRows`、`unit-wwebapi-lifecycle`(ADR-038); 2026-09-29 新增 `api-doubleclick`、`unit-submitGuard`、`unit-lockSave`) | `ls test/*.test.mjs` |
 | 輔助工具(setup / runner / 產生器)放 `test/tools/*.mjs`, 不帶 `.test.` | `test/tools/e2eLib.mjs`(e2e 共用設施之**單一橋接檔**: 轉出 devDependency `w-package-tools-e2e`(`^1.0.6`; 2026-10-01 由 `^1.0.3` 升版, src 不變、依賴 playwright `^1.63.0` 使截圖之 Chromium 由 151 換為 153, ADR-037)之 `src/*.mjs` 53 個模組——2026-09-28 建立時指向 w-web-sso 之 `srcPack/src/`, 2026-09-29 srcPack 移入該套件發布 1.0.2 並刪除後改指套件, 2026-09-30 升 1.0.3(新增 `probeStuckTooltip`; ADR-036); 本檔他處之「srcPack `X`」即 `w-package-tools-e2e/src/X.mjs`(同名同行為); 套件依賴 sharp / pixelmatch / pngjs / playwright 自本專案 node_modules 解析)、`test/tools/e2e-setup.mjs`(通用部分組裝自 srcPack, 匯出名稱與簽章不變)、`test/tools/apiMain.mjs`(直打資料通道 `/api/main` 之唯一 helper: obj2u8arr 編碼之請求與回應, api-tokenLeak / api-doubleclick / api-dataChannel 共用; 2026-10-14 收斂原兩份手寫, ADR-038)、`test/tools/run-e2e-isolated.mjs`(2026-09-30 起為套件 `runIsolatedE2e` + `killPortListeners`, 與 w-web-sso / perm 同一實作; 原為手寫之同一迴圈, ADR-036) | 已套(2026-09-12 自 `test/` 搬入) | `ls test/tools/; ls test/*.mjs \| grep -v '\.test\.mjs$'`(後者應為空) |
 | fixture 資產放 `test/<fixture>/`, 入版控 | `test/pics/<flow>/`(標準圖)、`test/staLogs-golden/`(golden logs / expected / 產生器 / legacy) | **部分未套**(2026-10-14 發現): `test/staLogs-golden/logs`(golden 測試之 173 個輸入檔)被 `.gitignore` 之 `logs` 規則排除、從未入版控(`git ls-files test/staLogs-golden/logs` 為 0), 乾淨 checkout 之 `unit-staEvent-golden` 7 案失敗(HEAD 快照基準即重現); 修法候選: `.gitignore` 加 `!test/staLogs-golden/logs` 並入版控(待主控裁示; `.npmignore` 已排除 `test`, 不影響發布包) | `git ls-files test/pics test/staLogs-golden \| wc -l`; `git ls-files test/staLogs-golden/logs \| wc -l`(應等於 `ls test/staLogs-golden/logs \| wc -l`) |
 | 臨時資料落 `test/_tmp/`, 測完即刪(含失敗路徑) | `genTempSettings`(setup `cleanup()`刪)、`e2e-stainfor` 合成 log(`after`)、`unit-staEvent`(`after`)、`unit-staEvent-golden`(`after`) | 已套; 專案 `./tmp/` 測試碼零引用 | `git grep -n "'\./tmp\|\"\./tmp" -- test server`(應為空); 跑完 `ls test/_tmp`(應不存在) |
@@ -117,7 +117,8 @@
 
 | 規則 | 內容 | 驗證 |
 |---|---|---|
-| 1. 建置前備份、cleanup 還原 | `test/tools/distGuard.mjs`: `guardDistStart()`(逐檔位元組副本＋sha256＋修改時間＋目錄清單於 `test/_tmp/dist-guard/`; `manifest.json` 最後才寫)於 `e2e-setup.mjs` 之 `beforeSpawn(phase=start)` 在 `npm run build` 之前呼叫; `guardDistRestore()` 於 `createServiceManager` 之 `onCleanup`(自建後端已終止後, 同步)呼叫: 清空 `dist/`、寫回、檔案清單與目錄清單相同(無多餘檔)、逐檔 sha256 與備份相同、備份夾移除 | `unit-distGuard` DG-001(往返: 刪檔／改位元組／新增／整個子目錄被刪)、DG-006(接線與全 `test/` 唯一建置呼叫); 實跑: `e2e-consoleNoValues` 前後 `dist/` 9 檔 sha256 全相同 |
+| 0. 執行者(2027-01-01 起) | `w-package-tools-e2e` 之 `createDistGuard({ projRoot })`(經 `e2eLib.mjs`), 本套件不另寫; 原 `test/tools/distGuard.mjs` 已刪, 下列各列之 `guardDistStart()`／`guardDistRestore()` 即套件之 `start()`／`restore()`. 套件較原本多: 還原時刪檔之前再查連結、`dist/` 本身為連結亦拒、同時只允許一個行程、刪備份夾之前確認只有自己所建之項目、回驗修改時間. 起服務後另以 `warnDistStale` 核對 `dist/` 是否舊於 `src/`(只告警) | `unit-distGuard` DG-001～007 |
+| 1. 建置前備份、cleanup 還原 | `guardDistStart()`(逐檔位元組副本＋sha256＋修改時間＋目錄清單於 `test/_tmp/dist-guard/`; `manifest.json` 最後才寫)於 `e2e-setup.mjs` 之 `beforeSpawn(phase=start)` 在 `npm run build` 之前呼叫; `guardDistRestore()` 於 `createServiceManager` 之 `onCleanup`(自建後端已終止後, 同步)呼叫: 清空 `dist/`、寫回、檔案清單與目錄清單相同(無多餘檔)、逐檔 sha256 與備份相同、備份夾移除 | `unit-distGuard` DG-001(往返: 刪檔／改位元組／新增／整個子目錄被刪)、DG-006(接線與全 `test/` 唯一建置呼叫); 實跑: `e2e-consoleNoValues` 前後 `dist/` 9 檔 sha256 全相同 |
 | 2. 崩潰安全 | 前次被強制結束(`taskkill /F`, 殘留 `manifest.json`): 下次 `guardDistStart` 先以殘留備份還原再重新備份, 最終回到第一次備份時之位元組; 備份途中被結束(無 manifest)者 `dist/` 尚未被動過, 直接清殘留; 逐檔 runner(`run-e2e-isolated.mjs`)於每檔前與收尾各 `guardDistRestore()` 一次 | DG-002、DG-006(runner 之匯入與兩次呼叫) |
 | 3. 備份時 `dist/` 不存在(多開之臨時實例 `exclude` 含 `dist`) | 還原後 `dist/` 不存在(建置產生者移除) | DG-003 |
 | 4. 回驗失敗拋錯並保留備份; `dist/` 內有目錄連結即拒絕備份(不跟進連結, 連結目標不受影響) | `guardDistRestore` 之 sha256／清單回驗; `listTree` 遇連結即拋錯 | DG-004、DG-005 |
@@ -125,3 +126,9 @@
 | 6. e2e 讀到之前端即本輪建置 | `startServersOnce` 於 spawn 前必先建置; E2E-CN-002 要求錯誤摘要為物件, 只有新建置通過 | `e2e-consoleNoValues` |
 
 已知限制: ①`taskkill /F` 之當次不及還原, 下次啟動(或逐檔 runner 之下一檔／收尾)自癒; 若之後不再有任何測試啟動, `dist/` 停在建置後之狀態(與修前相同), 由下一次 e2e／api 測試啟動或逐檔 runner 還原。②備份在 `test/_tmp/`(gitignore), 與測試中介資料同夾。③`npm run serve`／手動建置不經此機制。
+
+### R-E2E-LAUNCH-01 瀏覽器於 `before` 取得, 時限引用套件常數(2027-01-01)
+
+- **規則**: 缺瀏覽器時之安裝時限用 `INSTALL_BUDGET_MS`, 起服務與取瀏覽器之 `before` 掛 `LAUNCH_HOOK_TIMEOUT_MS`(皆 `w-package-tools-e2e`, 經 `e2eLib.mjs`), 不自寫秒數; `before` 於 `startServersOnce()` 之後呼叫 `warmBrowserOnce()`, 使案例內不下載.
+- **站點全集**: e2e 8 檔之 `before`, 皆已套. 盤點: `git grep -nE "await warmBrowserOnce\(\)" -- test`(應 8 行).
+- **驗證**: `unit-distGuard` DG-007.

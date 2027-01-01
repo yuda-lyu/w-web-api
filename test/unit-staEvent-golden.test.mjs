@@ -111,6 +111,7 @@ describe('unit-staEvent-golden', function() {
         assert.strict.equal(sumKey(rs, 'has-time'), 1)
         let plan = genPlan(7, 'xx', { fdLog, timeNow: FIXED })
         assert.strict.equal(plan.fmt, 'YYYY-MM-DDTHH')
+        assert.strict.equal(genPlan(7, 'hr', { timeNow: FIXED }).fdLog, './logs', 'fdLog 未給之預設')
         let rs2 = await staEvent(7, 'xx', { fdLog, timeNow: FIXED })
         assert.deepStrictEqual(rs2, expected.hr)
     })

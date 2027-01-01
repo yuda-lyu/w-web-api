@@ -1,7 +1,6 @@
 import Vue from 'vue'
 import get from 'lodash-es/get.js'
 import each from 'lodash-es/each.js'
-import cloneDeep from 'lodash-es/cloneDeep.js'
 import delay from 'wsemi/src/delay.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'

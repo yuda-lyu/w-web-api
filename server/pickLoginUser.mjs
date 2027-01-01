@@ -12,7 +12,7 @@ function pickLoginUser(user) {
         return o
     }
     for (let k of fieldsLoginUser) {
-        if (Object.prototype.hasOwnProperty.call(user, k)) {
+        if (Object.hasOwn(user, k)) {
             o[k] = user[k]
         }
     }

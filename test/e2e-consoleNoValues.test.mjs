@@ -6,7 +6,8 @@
 //act 走 user-facing input(真點主選單); 起點為帶 token 之網址(與 gotoApiWorkspace 同, 登入由 w-ui-loginout 自動完成)。
 //跑法: npx mocha test/e2e-consoleNoValues.test.mjs --reporter list --timeout 300000
 import assert from 'assert'
-import { startServersOnce, launchBrowser, gotoApiWorkspace, waitUntilExist, baseUrl } from './tools/e2e-setup.mjs'
+import { startServersOnce, warmBrowserOnce, launchBrowser, gotoApiWorkspace, waitUntilExist, baseUrl } from './tools/e2e-setup.mjs'
+import { LAUNCH_HOOK_TIMEOUT_MS } from './tools/e2eLib.mjs'
 
 const A = assert.strict
 
@@ -17,8 +18,9 @@ describe('e2e-consoleNoValues (前端 console 不印資料值, 排程第 206 項
     this.timeout(240000)
 
     before(async function() {
-        this.timeout(200000)
+        this.timeout(LAUNCH_HOOK_TIMEOUT_MS)
         await startServersOnce()
+        await warmBrowserOnce()
     })
 
     it('E2E-CN-001 登入並瀏覽統計與 API 工作區後, 瀏覽器 console 只有摘要(鍵名、型別、筆數), 不含使用者資料與權杖', async function() {

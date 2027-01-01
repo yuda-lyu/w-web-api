@@ -33,7 +33,7 @@ import { LOG_ERR_OPT } from './srLog.mjs'
 
 
 //own: 取自有屬性值(不讀原型鏈), 無則 undefined。列物件由外部應用送入, 欄位名可為任意字串(R-OBJ-ITER-01 / R-KEY-01)
-let own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined)
+let own = (o, k) => (Object.hasOwn(o, k) ? o[k] : undefined)
 
 
 //restoreB64: 'base64:' 前綴自動還原為字串(外部應用傳送含特殊字元之內容, 如 markdown、JSON 範例)

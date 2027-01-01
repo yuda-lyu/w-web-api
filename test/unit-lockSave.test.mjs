@@ -114,4 +114,68 @@ describe('lockSave (後端清單儲存雙擊防護, ADR-034)', function() {
         }
     })
 
+    //占用與否只看占位之結果, 不比對錯誤文字: fn 以任何文字拒絕皆照原樣傳出
+    it('UNIT-LS-007 fn 以「與占位衝突相同之文字」拒絕時照原樣傳出, 不改寫為 errKey; 其後可再執行', async function() {
+        for (let msg of ['setWithFree: key in use: saveApi:id-admin', 'saveInProgress', 'deleteInProgress']) {
+            let err = null
+            await lockSave('saveApi', 'id-admin', () => Promise.reject(msg)).catch((e) => {
+                err = e
+            })
+            assert.strict.equal(err, msg)
+        }
+        assert.strict.equal(await lockSave('saveApi', 'id-admin', async () => 'again'), 'again')
+    })
+
+    it('UNIT-LS-008 同一操作者同一操作併發 100 次 → 恰 1 次執行, 其餘 99 次皆 saveInProgress; 完成後可再執行', async function() {
+        let d = deferred()
+        let n = 0
+        let rs = []
+        for (let i = 0; i < 100; i++) {
+            rs.push(lockSave('saveApi', 'id-admin', () => {
+                n++
+                return d.p
+            }).then((r) => ['ok', r], (e) => ['err', e]))
+        }
+        d.resolve('done')
+        rs = await Promise.all(rs)
+        assert.strict.equal(n, 1)
+        assert.strict.deepEqual(rs[0], ['ok', 'done'], '先到者執行')
+        assert.strict.equal(rs.filter(([s, v]) => s === 'err' && v === 'saveInProgress').length, 99)
+        assert.strict.equal(await lockSave('saveApi', 'id-admin', async () => 'again'), 'again')
+    })
+
+    it('UNIT-LS-009 fn 同步拋錯與執行中途拋錯: 原錯誤物件原樣傳出, 占位隨即釋放', async function() {
+        let e1 = new Error('sync')
+        let e2 = new Error('async')
+        for (let [fn, want] of [[() => {
+            throw e1
+        }, e1], [async () => {
+            await Promise.resolve()
+            throw e2
+        }, e2]]) {
+            let err = null
+            await lockSave('deleteApi', 'id-admin', fn).catch((e) => {
+                err = e
+            })
+            assert.strict.ok(err === want, '須為同一個錯誤物件')
+            assert.strict.equal(await lockSave('deleteApi', 'id-admin', async () => 'free'), 'free')
+        }
+    })
+
+    it('UNIT-LS-010 同鍵重入(fn 內再以同鍵呼叫) → 內層拒絕 saveInProgress, 外層照常完成, 且內層之拒絕不釋放外層之占位', async function() {
+        let inner = null
+        let third = null
+        let r = await lockSave('deleteApi', 'id-admin', async () => {
+            await lockSave('deleteApi', 'id-admin', async () => 'inner').catch((e) => {
+                inner = e
+            })
+            await lockSave('deleteApi', 'id-admin', async () => 'third').catch((e) => {
+                third = e
+            })
+            return 'outer'
+        })
+        assert.strict.deepEqual([inner, third, r], ['saveInProgress', 'saveInProgress', 'outer'])
+        assert.strict.equal(await lockSave('deleteApi', 'id-admin', async () => 'free'), 'free')
+    })
+
 })

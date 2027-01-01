@@ -1,4 +1,4 @@
-//unit-wwebapi-lifecycle：WWebApi 建構於資源建立後失敗時釋放已建立之資源（CLAUDE_rulebook.md R-RES-1；ADR-038）。不開埠：失敗發生於伺服器啟動之前。
+//unit-wwebapi-lifecycle：WWebApi 建構於資源建立後失敗時釋放已建立之資源（sgud/rule/rulebook_backend.md R-RES-1；ADR-038）。不開埠：失敗發生於伺服器啟動之前。
 //作法：子行程（cwd 為 test/_tmp 下之專用資料夾，使 dist／uploadTemp／tableTags 等相對路徑皆落於此）以「不可監聽 change 之資料表 ORM」建構 WWebApi——
 //WServOrm 照常建立（ORM 實例不需事件），其後建立 cacheSt（TTL 偵測計時器）與 srLog，至 WServHapiServer 時 w-serv-webdata 以「同步之表無法監聽 change」同步拋錯。
 //斷言（使用者可觀察之契約）：WWebApi 原樣拋出該錯誤，且子行程於捕捉後**自行結束**（離開碼 0、未印 STILL-ALIVE）——資源未釋放時 cacheSt 之計時器使行程無法結束。

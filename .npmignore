@@ -20,4 +20,6 @@ dist/index.html
 tableTags-web-api.json
 tableTags-*.json*
 
-test
+# test/ 為大型之標準圖與測試資料, 使用端執行時用不到; test/tools/ 一律不排除
+/test/*
+!/test/tools/

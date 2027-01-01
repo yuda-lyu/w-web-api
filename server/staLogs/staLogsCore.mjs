@@ -89,11 +89,8 @@ function genPlan(timeLength = 7, timeInterval = 'hr', opt = {}) {
         throw new Error('errTimeLengthInvalid')
     }
 
-    //fdLog
-    let fdLog = get(opt, 'fdLog')
-    if (!isestr(fdLog)) {
-        fdLog = './logs'
-    }
+    //fdLog, 有效性由伺服器入口檢查(WWebApi.mjs 之 opt.logFd, R-PATH-01), 此處不再判斷
+    let fdLog = get(opt, 'fdLog', './logs')
 
     //timeInterval, fmt, unit
     let ti = normTimeInterval(timeInterval)
@@ -214,7 +211,8 @@ async function scanFile(fp, tStartMs, fmt, labeler = null) {
         labeler = createBucketLabeler(fmt)
     }
 
-    let agg = { minTimeMs: null, ev: {} }
+    //計數容器一律無原型: 事件名由日誌之內容決定, 可為 constructor、__proto__ 等(R-KEY-01)
+    let agg = { minTimeMs: null, ev: Object.create(null) }
 
     await readLines(fp, (line) => {
 
@@ -256,7 +254,7 @@ async function scanFile(fp, tStartMs, fmt, labeler = null) {
         let label = labeler(tms)
         let b = agg.ev[label]
         if (b === undefined) {
-            b = { count: 0, kp: {} }
+            b = { count: 0, kp: Object.create(null) }
             agg.ev[label] = b
         }
         b.count += 1
@@ -290,7 +288,7 @@ function mergeAgg(target, agg) {
         let s = agg.ev[label]
         let b = target[label]
         if (b === undefined) {
-            b = { count: 0, kp: {} }
+            b = { count: 0, kp: Object.create(null) }
             target[label] = b
         }
         b.count += s.count
@@ -317,7 +315,7 @@ function buildOutput(merged, kpTime) {
     //  上界為「桶」非「時刻」: 現在所屬桶內略晚於現在之紀錄 (統計執行期間新寫入者) 照計
     //  只在輸出層過濾: 掃描 (scanFile) 與檔級快取不依 timeNow 之上界, 故 timeNow 後移至紀錄之後時該桶仍會出現
     //  (原註解「對齊原 merge({}, kpTime, gsLog)」: legacy 無上界, 重構時連同此缺陷保留, 並非規格; 不得為「對齊 legacy」而恢復聯集)
-    let kp = {}
+    let kp = Object.create(null)
     for (let label of kpTime) {
         kp[label] = { count: 0 }
     }
@@ -327,7 +325,8 @@ function buildOutput(merged, kpTime) {
             continue
         }
         let b = merged[label]
-        kp[label] = { count: b.count, ...b.kp }
+        kp[label] = { count: 0, ...b.kp }
+        kp[label].count = b.count //count 為總數之保留字: 事件名恰為 count 者只計入總數, 不覆寫總數
     }
     return Object.keys(kp)
         .sort()
@@ -387,7 +386,7 @@ async function run(plan, opt = {}) {
 
     //分流: 快取可沿用 vs 需重掃
     let toScan = []
-    let kpAgg = {}
+    let kpAgg = Object.create(null)
     for (let f of files) {
         let c = useCache ? cacheDir.get(f.name) : undefined
         //沿用條件: 檔未變 + 彙總完整 (掃描時無行被窗過濾: minTimeMs > scanTStartMs) + 整檔仍在新窗內 (minTimeMs > 新 tStartMs)
@@ -418,7 +417,7 @@ async function run(plan, opt = {}) {
     let errors = []
     if (toScan.length > 0) {
         let rs = await scanFilesFn(toScan.map((f) => ({ path: f.path, name: f.name })), plan.tStartMs, plan.fmt)
-        let kpRs = {}
+        let kpRs = Object.create(null)
         for (let r of rs) {
             kpRs[r.name] = r
         }
@@ -444,7 +443,7 @@ async function run(plan, opt = {}) {
     }
 
     //merge
-    let merged = {}
+    let merged = Object.create(null)
     for (let f of files) {
         let agg = kpAgg[f.name]
         if (agg) {

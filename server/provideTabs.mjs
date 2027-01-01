@@ -4,6 +4,7 @@ import haskey from 'wsemi/src/haskey.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
+import isHttpUrl from 'wsemi/src/isHttpUrl.mjs'
 import ltdtpick from 'wsemi/src/ltdtpick.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 
@@ -44,11 +45,15 @@ let kpKs = {
 let DEF_TIMEOUT_MS = 300 * 1000
 
 
+//URL_BASE: 供檢核相對網址用之基底(瀏覽器端可給同源之相對網址), 只用於判定, 不影響送出之網址
+let URL_BASE = 'http://localhost/'
+
+
 async function provideTabs(url, keyTable, group, rows, opt = {}) {
-    //url: 伺服器提供的接入網址, 例如 http://localhost:11005/syncAndReplaceTabs?token={token}&keyTable={keyTable}
-    //keyTable: 資料表名
-    //group: 指陣列數據所屬群組(來源範圍)
-    //rows: 陣列數據, 每列須帶 srcKey(group 內唯一且穩定之非空字串; 缺則於此即 reject、不送出); 只送出 ks_apis 白名單內之欄位(不含 id: 外部不得指定內部 id;
+    //url: 伺服器提供的接入網址, 例如 http://localhost:11005/syncAndReplaceTabs?token={token}&keyTable={keyTable}, 瀏覽器端可為相對網址
+    //keyTable: 資料表名, 目前只有 'apis'
+    //group: 指陣列數據所屬群組(來源範圍), 為非空字串
+    //rows: 陣列數據, 至少一列, 每列須帶 srcKey(group 內唯一且穩定之非空字串; 缺則於此即 reject、不送出); 只送出 ks_apis 白名單內之欄位(不含 id: 外部不得指定內部 id;
     //  本系統擁有之欄位如 tokens、authType、authConfigJson 亦不送、伺服器亦不寫)
     //opt.timeoutMs: 整個請求之時限(ms), 1 至 2147483647 之整數, 未給或無效取 300000; 逾時即 reject 'Request failed: TimeoutError', 此時匯入可能已在伺服器端完成, 再送一次即可(依 srcKey 差異同步, 重送不重複新增)
     //成功時 resolve 伺服器回應之 { nAdd, nUpdate, nDel, nSame }
@@ -59,16 +64,27 @@ async function provideTabs(url, keyTable, group, rows, opt = {}) {
     //pm
     let pm = genPm()
 
-    //ks
-    if (!haskey(kpKs, `ks_${keyTable}`)) {
-        return Promise.reject(`invalid keyTable[${keyTable}]`)
+    //check, 無效者於送出前即以固定文字之 Error 拒絕(不含輸入值: 網址內有 token), 不送出
+    if (!isHttpUrl(url, { base: URL_BASE })) {
+        return Promise.reject(new Error('invalid url: must be an http or https URL'))
     }
+    if (!isestr(keyTable) || !haskey(kpKs, `ks_${keyTable}`)) {
+        return Promise.reject(new Error('invalid keyTable: must be \'apis\''))
+    }
+    if (!isestr(group)) {
+        return Promise.reject(new Error('invalid group: must be a non-empty string'))
+    }
+
+    //ks
     let ks = kpKs[`ks_${keyTable}`]
     // console.log('ks', ks)
 
     //srcKey 必填(不提供相容: 不以 id 代替): 缺、空字串或非字串即報錯、不送出; 錯誤只含列索引, 不含值
     if (!isarr(rows)) {
         return Promise.reject(new Error('invalid rows: not an array'))
+    }
+    if (rows.length === 0) { //伺服器不收空陣列(不以空陣列表示清空群組)
+        return Promise.reject(new Error('invalid rows: must be a non-empty array'))
     }
     for (let k = 0; k < rows.length; k++) {
         if (!iseobj(rows[k]) || !isestr(rows[k].srcKey)) {

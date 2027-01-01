@@ -138,7 +138,7 @@ describe('api-accessRoute (路由與檢查函數之把關; R-ACCESS-01、R-CHECK
 
         before(async function() {
             this.timeout(120000)
-            S = await startApiServer({ name: 'api-accessRoute', port: PORT, opt: { useAllowTarget: true, proxyAllowInternal: 'y', logFd: './logs' }, files: { 'other/readme.txt': 'x' } })
+            S = await startApiServer({ name: 'api-accessRoute', port: PORT, opt: { useAllowTarget: true, proxyAllowInternal: 'y' } })
             c = mkClient(S)
         })
 
@@ -323,12 +323,37 @@ describe('api-accessRoute (路由與檢查函數之把關; R-ACCESS-01、R-CHECK
             assert.ok(!readLogs(S.cwd).join('\n').includes('SYNTH-ROW-SECRET'), 'srLog 不含錯誤原文')
         })
 
+    })
+
+    describe('log 資料夾之路徑於執行中不存在', function() {
+
+        let S = null
+        let c = null
+
+        before(async function() {
+            this.timeout(120000)
+            S = await startApiServer({ name: 'api-accessRoute-logs', port: PORT, opt: { useAllowTarget: true, proxyAllowInternal: 'y', logFd: './lk/logs' }, links: { lk: 'store/' } }) //lk 為指向 store 之目錄連結, 日誌實際在 store/logs
+            c = mkClient({ ...S, cwd: path.join(S.cwd, 'store') })
+        })
+
+        after(async function() {
+            this.timeout(60000)
+            if (S !== null) {
+                await S.stop()
+            }
+        })
+
         it('AR-006 資料通道函數之非預期錯誤(log 資料夾讀不到): 回 anUnexpectedErrorOccurred, 路徑不外送, srLog 只記摘要', async function() {
-            assert.ok(!fs.existsSync(path.join(S.cwd, 'other', 'logs')))
             let n0 = await c.mark()
-            await S.setCwd('other') //選項 logFd 為相對路徑, 自此指到不存在之資料夾
-            let r = await c.toRpc('getStaEvent', [1, 'hr'])
-            await S.setCwd('..')
+            let fpLink = path.join(S.cwd, 'lk')
+            let r = null
+            fs.rmdirSync(fpLink) //只移除連結: logFd 之路徑自此不存在, 已開啟之日誌檔照常寫入
+            try {
+                r = await c.toRpc('getStaEvent', [1, 'hr'])
+            }
+            finally {
+                fs.symlinkSync(path.join(S.cwd, 'store'), fpLink, 'junction')
+            }
             assert.deepEqual([r.ok, r.raw], [false, 'anUnexpectedErrorOccurred'])
             let { line } = await c.waitLog((o) => o.event === 'kpfun-getStaEvent' && o.level === 50, n0)
             assert.deepEqual({ msg: line.msg, err: line.err }, { msg: 'anUnexpectedErrorOccurred', err: '(Error ENOENT)' })

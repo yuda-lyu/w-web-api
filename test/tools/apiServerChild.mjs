@@ -323,7 +323,12 @@ if (useAllowTarget === true) {
     optWWebApi.isAllowTarget = withHook('allowTarget', () => true)
 }
 
-let inst = WWebApi(SlowOrm, path.resolve('./db'), dbName, withHook('getUser', getUserByToken), withHook('verifyClient', verifyClient), withHook('verifyApp', verify), { serverPort: port, logFd: path.resolve('./logs'), ...optWWebApi })
+//API_SERVER_CHDIR: 建構一返回即把目前目錄換到該夾(api-optRead OR-7: 相對路徑須於呼叫當時定案); 此時資料庫位置亦給相對路徑
+let fdChdir = process.env.API_SERVER_CHDIR || ''
+let inst = WWebApi(SlowOrm, fdChdir === '' ? path.resolve('./db') : './db', dbName, withHook('getUser', getUserByToken), withHook('verifyClient', verifyClient), withHook('verifyApp', verify), { serverPort: port, logFd: path.resolve('./logs'), ...optWWebApi })
+if (fdChdir !== '') {
+    process.chdir(fdChdir)
+}
 inst.on('error', (err) => {
     console.log('[child] error', String(err && err.message ? err.message : err).slice(0, 200))
 })
@@ -343,10 +348,6 @@ process.on('message', async (msg) => {
     }
     else if (msg.cmd === 'failItems') {
         failItems = JSON.parse(JSON.stringify(msg.value || {}))
-        process.send({ id: msg.id, ok: true })
-    }
-    else if (msg.cmd === 'chdir') {
-        process.chdir(path.resolve(msg.value)) //相對路徑之選項（如 logFd './logs'）自此指到他處
         process.send({ id: msg.id, ok: true })
     }
     else if (msg.cmd === 'badRows') {

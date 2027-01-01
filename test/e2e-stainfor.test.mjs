@@ -22,6 +22,7 @@ import path from 'path'
 import ot from 'dayjs'
 import {
     startServersOnce,
+    warmBrowserOnce,
     restartBackend,
     genTempSettings,
     captureStableWithBox,
@@ -33,7 +34,7 @@ import {
     launchBrowser,
     REGEN,
 } from './tools/e2e-setup.mjs'
-import { runBaselineCase, createBaselineGate, openCasePage } from './tools/e2eLib.mjs'
+import { runBaselineCase, createBaselineGate, openCasePage, LAUNCH_HOOK_TIMEOUT_MS } from './tools/e2eLib.mjs'
 
 
 let FLOW = 'stainfor'
@@ -298,8 +299,9 @@ describe('e2e-stainfor (統計資訊 / 事件頻率)', function() {
     this.timeout(300000)
 
     before(async function() {
-        this.timeout(180000)
+        this.timeout(LAUNCH_HOOK_TIMEOUT_MS)
         await startServersOnce()
+        await warmBrowserOnce()
         writeSyntheticLogs()
         await restartBackend(genTempSettings({ logFd: SYNTH_FD }))
     })

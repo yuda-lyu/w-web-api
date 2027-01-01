@@ -14,7 +14,7 @@ import { fieldsExternal, fieldsLocal } from './apis.mjs'
 //鎖定欄位(D3): 外部列之 group、srcKey(身分欄)與 fieldsExternal(外部擁有欄位＝provideTabs 之 ks_apis 白名單去 srcKey)後台不可改; 本系統擁有欄位(fieldsLocal)與 tokens 可改。
 
 
-let hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
+let hasOwn = (o, k) => Object.hasOwn(o, k)
 let isStr = (v) => typeof v === 'string'
 let isObj = (v) => v !== null && typeof v === 'object'
 

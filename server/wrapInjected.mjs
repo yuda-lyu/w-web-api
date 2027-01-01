@@ -13,7 +13,7 @@ import pmTimeout from 'wsemi/src/pmTimeout.mjs'
 //既有之查無／無權限分支處理——對外 key 由構造保證與既有路徑一致；失敗描述經 describeUpstream 只留白名單 key，或型別與名稱。
 
 
-//ksUpstreamKey：K 契約之 14 個 key（w-web-sso 對外 helper 之 reject 詞彙，沿用 w-web-perm helper）；與 sso 為同步點，見 CLAUDE_rulebook.md
+//ksUpstreamKey：K 契約之 14 個 key（w-web-sso 對外 helper 之 reject 詞彙，沿用 w-web-perm helper）；與 sso 為同步點，見 sgud/rule/rulebook_backend_diag.md
 let ksUpstreamKey = [
     'invalidUrl', 'invalidTokenSelf', 'invalidTokenTar', 'invalidUserIdTar',
     'noTokenKeyValueInUrl', 'noTokenKeyUserIdInUrl', 'noTokenInUrl',

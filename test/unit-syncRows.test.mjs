@@ -1,4 +1,4 @@
-//unit-syncRows：外部同步之主鍵檢核純函數（server/checkSyncRows.mjs；CLAUDE_rulebook.md R-SYNC-1；ADR-038）。不讀寫資料庫、不開埠。
+//unit-syncRows：外部同步之主鍵檢核純函數（server/checkSyncRows.mjs；sgud/rule/rulebook_backend.md R-SYNC-1；ADR-038）。不讀寫資料庫、不開埠。
 //2026-10-23（ADR-046）起，syncApis 以 { id: srcKey } 形狀傳入來源鍵（srcKey 即刻必填、外部不得送 id），本函數檢核對象為 srcKey 值；規則本身不變。
 //規則：有給之主鍵（非空字串或有限數字；NaN、±Infinity 於本函數視為未給、不檢查——2026-11-23 排程第 570 項更正：原註稱「同 w-serv-orm 1.1.11 之補值規則」於 w-serv-orm 第 568 項後不再成立，
 //  上游現行對 NaN、±Infinity 整批 reject 而非補主鍵，見 SR-570b；本函數判定不改，其唯一呼叫端 syncApis 傳入已驗證為非空字串之 srcKey，該路徑不可達，見 SR-570c）

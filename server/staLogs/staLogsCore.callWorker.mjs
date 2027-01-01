@@ -59,7 +59,7 @@ function runWorker(param, fpWk = '', timeoutMs = WORKER_TIMEOUT_MS) {
         try {
             wk.terminate().catch(() => {})
         }
-        catch (err) {}
+        catch (err) {} //同步拋錯亦同, 結果已定案
     }
 
     wk.on('message', (msg) => {

@@ -24,6 +24,7 @@ import http from 'http'
 import path from 'path'
 import {
     startServersOnce,
+    warmBrowserOnce,
     restartBackend,
     genTempSettings,
     captureStable,
@@ -41,7 +42,7 @@ import {
     REGEN
 } from './tools/e2e-setup.mjs'
 import ds from '../src/schema/index.mjs'
-import { runBaselineCase, createBaselineGate, openCasePage, resolveE2ePort } from './tools/e2eLib.mjs'
+import { runBaselineCase, createBaselineGate, openCasePage, resolveE2ePort, LAUNCH_HOOK_TIMEOUT_MS } from './tools/e2eLib.mjs'
 //基準埠(後端 11005、echo 11077)單一定義於 e2ePorts.mjs(於該處 reserveE2ePorts; e2e-setup 已先匯入之, 故保留早於本檔取埠); 實際埠一律經 resolveE2ePort 解析
 import { BACKEND_PORT, ECHO_PORT, assertPortNotAnswering } from './tools/e2ePorts.mjs'
 import { findPortRegions, overlayPortRegions, recordPortRegions } from './tools/e2ePortOverlay.mjs'
@@ -905,13 +906,14 @@ describe('e2e-apitest (API 測試 / proxy)', function() {
     this.timeout(240000)
 
     before(async function() {
-        this.timeout(180000)
+        this.timeout(LAUNCH_HOOK_TIMEOUT_MS)
         //畫面含埠之流程: 位移時之截圖含實際埠(與標準圖之基準埠文字不同), 不得寫入正式標準圖(只能在基準埠產製; 規格 E7、技能 §1.5)。
         //  等價驗證等以 E2E_BASELINE_OUT_DIR 導向隔離目錄者不受限(不動 test/pics)。
         if (REGEN && PORTS_SHIFTED && !process.env.E2E_BASELINE_OUT_DIR) {
             throw new Error(`e2e-apitest 之畫面含埠: 標準圖只能在基準埠產製(目前實際埠 後端 ${BACKEND_PORT_ACTUAL}／echo ${ECHO_PORT_ACTUAL}, 基準 ${BACKEND_PORT}／${ECHO_PORT}); 請待基準埠空閒再產製, 或以 E2E_BASELINE_OUT_DIR 導向隔離目錄`)
         }
         await startServersOnce()
+        await warmBrowserOnce()
         //代發目標為本機（127.0.0.1 之 echo 與後端自身）：內建目標位址政策預設拒絕本機位址（P1, ADR-049；拒絕行為由 api-proxyTarget 驗），
         //故以暫時設定令後端放行 127.0.0.1（after 還原預設設定之後端，同 e2e-external）
         await restartBackend(genTempSettings({ proxyAllowList: ['127.0.0.1'] }))

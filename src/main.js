@@ -15,6 +15,7 @@ import store from './store/index.mjs'
 import ui from './plugins/mUI.mjs'
 import * as s from './plugins/mShare.mjs'
 import ds from './schema/index.mjs'
+import getUrlBase from './js/getUrlBase.mjs'
 import getDiagShape from 'wsemi/src/getDiagShape.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 // console.log('globalState', globalState)
@@ -56,7 +57,7 @@ Vue.directive('domdragdrop', domDragDrop())
 // let bFirstSync = false //不需要bFirstSync, 由getWebInfor結束代表第1次完成同步
 WServHapiClient({
     useShowLog: false,
-    url: window.location.origin + window.location.pathname,
+    url: getUrlBase(),
     useWaitToken: true,
     apiName: 'api',
     tokenType: 'Bearer',

@@ -1,4 +1,4 @@
-//unit-resolveShellWorker：staLogs worker 檔之解析與「打包後可用」之站點不變式（CLAUDE_rulebook.md R-PKG-1；X1；ADR-039；與 w-web-perm 同一組案例）。
+//unit-resolveShellWorker：staLogs worker 檔之解析與「打包後可用」之站點不變式（sgud/rule/rulebook_backend.md R-PKG-1；X1；ADR-039；與 w-web-perm 同一組案例）。
 //受測：server/staLogs/resolveShellWorker.mjs 之 resolveShellWorker、server/staLogs/staLogsCore.callWorker.mjs 之 getShellWorkerPath／runWorker。
 //RSW-0xx：假套件佈局於 test/_tmp/unit-resolveShellWorker/（真檔案系統、真 createRequire），涵蓋 (a) 名稱相符（源碼與 dist 位置）、(a) 名稱不符、
 //         (a) 名稱相符但無 worker 檔、(b) 模組解析（被下游打包）、(c) 僅 cwd 可解析、(d) 皆失敗之訊息；另以注入之 existsSync 驗「上方無 package.json」。

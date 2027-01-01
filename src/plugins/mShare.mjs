@@ -4,6 +4,7 @@ import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import j2o from 'wsemi/src/j2o.mjs'
+import setOwnKey from 'wsemi/src/setOwnKey.mjs'
 
 
 function isJsonContainer(v) {
@@ -132,23 +133,21 @@ function apiTreePath(levels, name) {
 //apiTreeSet：依節點路徑（apiTreePath）把 API id 寫入樹物件 tr（葉為 id 字串、群組為物件）。
 //語意同改造前之 `if (!isobj(get(tr, path))) set(tr, path, id)`：該路徑已是群組（物件）則不覆寫；否則建立中間群組並寫入葉（途中遇葉〔id 字串〕時換成群組）。
 //差異（R-KEY-01）：各層一律以自有鍵判斷與寫入——lodash get 對 `__proto__`、`constructor` 等取得繼承值（Object.prototype、Object 函數）而誤判為既有群組，
-//致名稱為此類字串之 API 自樹上消失；自有資料屬性以 defineProperty 寫入（含 __proto__，一般指派會被忽略）。
+//致名稱為此類字串之 API 自樹上消失；寫入經 wsemi setOwnKey（鍵名為 __proto__ 者一般指派會被忽略）。
 function apiTreeSet(tr, path, id) {
-    let own = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
-    let def = (o, k, v) => Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true })
     let cur = tr
     for (let i = 0; i < path.length - 1; i++) {
         let k = path[i]
-        let nx = own(cur, k) ? cur[k] : undefined
+        let nx = Object.hasOwn(cur, k) ? cur[k] : undefined
         if (!isobj(nx)) {
             nx = {}
-            def(cur, k, nx)
+            setOwnKey(cur, k, nx)
         }
         cur = nx
     }
     let last = path[path.length - 1]
-    if (!(own(cur, last) && isobj(cur[last]))) {
-        def(cur, last, id)
+    if (!(Object.hasOwn(cur, last) && isobj(cur[last]))) {
+        setOwnKey(cur, last, id)
     }
     return tr
 }
@@ -159,7 +158,7 @@ function apiTreeSet(tr, path, id) {
 //原型鍵名（constructor 等）則取得繼承值。此處一律以自有屬性判斷與取值，事件名不再受字元限制。
 function getFreqVal(item, key, def = 0) {
     let d = (item !== null && typeof item === 'object') ? item.data : null
-    if (d === null || typeof d !== 'object' || !Object.prototype.hasOwnProperty.call(d, key)) {
+    if (d === null || typeof d !== 'object' || !Object.hasOwn(d, key)) {
         return def
     }
     let v = d[key]

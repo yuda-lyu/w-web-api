@@ -68,7 +68,6 @@
                                 :style="`height:${props.height-heightDrawerHeader}px;`"
                                 :viewHeightMax="props.height-heightDrawerHeader"
                                 :data="apisTree"
-                                :iconHeight="lineHeightTree"
                                 :defItemHeight="lineHeightTree"
                                 :activable="true"
                                 :itemActive="apiActive"

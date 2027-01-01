@@ -2,6 +2,7 @@
 //
 //重要流程（spec bullets，見 spec/流程_初始語系.md）：
 //- E2E-001：以 server settings.language=<lang> 啟動後端 → 載入 /?token=sys（不帶 ?lang=）→ 初始畫面即該語系。
+//- E2E-007：以 /index.html 開頁與以 / 開頁之登入、主畫面與資料載入相同（與語系無關，單輪，無標準圖）。
 //
 //act 走真實 user 路徑：以指定 server 語系重啟後端（restartBackend(genTempSettings({language})))，
 //瀏覽器開 /?token=sys（不帶 URL ?lang=，純靠 server 注入 window.___pmwperm___.language）。
@@ -21,6 +22,7 @@ import fs from 'fs'
 import path from 'path'
 import {
     startServersOnce,
+    warmBrowserOnce,
     restartBackend,
     genTempSettings,
     captureStable,
@@ -28,12 +30,14 @@ import {
     cropRegion,
     overlayImageAt,
     waitUntilExist,
+    waitMutationSettled,
+    treePanel,
     resetToBaseSeed,
     baseUrl,
     launchBrowser,
     REGEN,
 } from './tools/e2e-setup.mjs'
-import { runBaselineCase, createBaselineGate, openCasePage, composeBox, itemsUnionBox } from './tools/e2eLib.mjs'
+import { runBaselineCase, createBaselineGate, openCasePage, composeBox, itemsUnionBox, LAUNCH_HOOK_TIMEOUT_MS } from './tools/e2eLib.mjs'
 
 
 let FLOW = 'init'
@@ -435,8 +439,9 @@ describe('e2e-init (初始畫面語系 / server 注入)', function() {
     this.timeout(240000)
 
     before(async function() {
-        this.timeout(180000)
+        this.timeout(LAUNCH_HOOK_TIMEOUT_MS)
         await startServersOnce() //確保 dist 已 build + 後端在跑
+        await warmBrowserOnce()
         ensureIndexTmpl()        //建 dist/index.tmp 不可變模板，供每次重啟依語系注入
     })
 
@@ -454,5 +459,43 @@ describe('e2e-init (初始畫面語系 / server 注入)', function() {
             })
         }
     }
+
+    //E2E-007（spec 流程_初始語系.md E2E-007）：純語意、無標準圖（畫面與 E2E-003 同），與語系無關故單輪；兩次開頁各自全新瀏覽器
+    it('E2E-007 以檔名 /index.html 開頁與以 / 開頁：登入、主畫面與 API 資料載入相同', async function() {
+        await resetToBaseSeed()
+        let visit = async (pathname) => {
+            let browser = await launchBrowser()
+            try {
+                let page = await openCasePage(browser, { contextOptions: { viewport: { width: 1440, height: 900 } } })
+                let urls = new Set() //對後端 API 之請求網址（不含查詢字串）
+                page.on('request', (req) => {
+                    let u = new URL(req.url())
+                    if (u.pathname.includes('/api/')) {
+                        urls.add(`${u.origin}${u.pathname}`)
+                    }
+                })
+                await page.goto(`${baseUrl}${pathname}?token=sys`, { waitUntil: 'load', timeout: 30000 })
+                //登入完成並取得網站資訊 → 主選單出現
+                await waitUntilExist(page, `${pathname} 主選單出現`, () => document.querySelectorAll('.w-mm-btn').length >= 2, { timeout: 40000 })
+                //點「API」→ 左樹列出資料庫內之 API
+                await page.locator('.w-mm-btn', { hasText: 'API' }).first().click()
+                await waitUntilExist(page, `${pathname} API 樹出現`, () => (document.body.innerText || '').includes('取得寵物清單'), { timeout: 25000 })
+                await waitMutationSettled(page)
+                return { urls: [...urls].sort(), tree: await treePanel(page).innerText(), title: await page.locator('.op-title').first().innerText(), pathname: new URL(page.url()).pathname }
+            }
+            finally {
+                await browser.close()
+            }
+        }
+        let a = await visit('/')
+        let b = await visit('/index.html')
+        assert.deepStrictEqual([a.pathname, b.pathname], ['/', '/index.html'], '兩次之開頁網址不同（未被轉址）')
+        assert.deepStrictEqual(b.urls, a.urls, '請求之 API 網址相同')
+        assert.ok(a.urls.includes(`${baseUrl}/api/getUserByToken`) && a.urls.includes(`${baseUrl}/api/main`), `登入與資料通道之請求：${a.urls}`)
+        assert.ok(a.tree.includes('取得API清單') && a.tree.includes('取得寵物清單'), 'API 樹列出資料庫內之 API')
+        assert.strictEqual(b.tree, a.tree, 'API 樹相同')
+        assert.ok(a.title.length > 0)
+        assert.strictEqual(b.title, a.title, '預設選取之 API 相同')
+    })
 
 })

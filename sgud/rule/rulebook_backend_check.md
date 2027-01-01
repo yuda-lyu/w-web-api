@@ -1,6 +1,6 @@
 # 規則帳本:檢查函數、存取宣告、失敗出口、選項讀取(w-web-api)
 
-本檔為 `rulebook.md` 之分冊(2026-12-28 新建; 設計紀錄 ADR-065; 跨套件規格〈服務端之檢測原則〉D1～D3、D5、D6 與〈輸入參數之檢測機制〉).
+本檔為 `rulebook.md` 之分冊(2026-12-28 新建; 設計紀錄 ADR-065、ADR-066; 跨套件規格〈服務端之檢測原則〉D1～D3、D5、D6 與〈輸入參數之檢測機制〉).
 
 ### R-CHECK-01 部署方檢查函數: 只認恰為 `true`、每次呼叫有時限、未得出結果即拒絕並記一筆警告
 
@@ -44,19 +44,52 @@
 - **盤點指令**: `git grep -nE "wrapRouteErrLog\('" -- server/WWebApi.mjs`(應 4 行)、`git grep -nE ": wrapErrLog\('" -- server/WWebApi.mjs`(應 6 行).
 - **驗證**: `unit-outKey` OUTKEY-001～006(005: 伺服端含子資料夾, 以字面值 reject 或 throw 之鍵皆在語系檔內; 006: 語系檔三個選項給了而無效視同未給並於 `debug` 警告); `api-accessRoute` AR-006.
 
-### R-OPT-01 建構選項經 wsemi `getOptReader` 讀取; 影響安全、刪除或上限者, 給了而無效即拋
+### R-OPT-01 建構選項全部經 wsemi `getOptReader` 讀取; 影響安全、刪除、寫入位置或上限者, 給了而無效即拋
 
 - **規則**:
 
 | 選項 | 無效時 | 理由 |
 |---|---|---|
-| `isAllowTarget`、`proxyMaxBytes`、`logNumKeep` | 建構即拋 `invalid opt.<鍵>: must be …`(不含所給之值) | 退回預設等於沒有檢查、沒有上限, 或刪掉不該刪之日誌檔 |
-| `checkTimeoutMs`、`logInterval`、`kpLangExt`、`webName`、`webDescription` | 取預設; `opt.debug` 為 `true` 時每鍵警告一次 | 預設值即安全值, 或只影響顯示 |
+| `serverPort`、`proxyAllowInternal`、`proxyAllowList` | 建構即拋 `invalid opt.<鍵>`(不含所給之值; 讀取即拋錯者亦同) | 聽錯埠或放寬代發目標皆不得無聲 |
+| `isAllowTarget`、`proxyMaxBytes`、`logNumKeep`、`logFd` | 建構即拋 `invalid opt.<鍵>: must be …`(不含所給之值) | 退回預設等於沒有檢查、沒有上限、刪掉不該刪之日誌檔, 或把日誌寫到他處 |
+| `checkTimeoutMs`、`logInterval`、`kpLangExt`、`webName`、`webDescription`、`webLogo`、`subfolder`、`urlRedirect`、`language`(只收 `'eng'`、`'cht'`) | 取預設; `opt.debug` 為 `true` 時每鍵警告一次 | 預設值即安全值, 或只影響顯示 |
+| `showLanguage` | 取 `'n'`(未給取 `'y'`); 警告同上 | 原即只認 `'y'`, 其他值一律不顯示 |
+| `lockExternalRows`(收 `'y'`、`'n'`、`true`、`false`) | 取 `'y'`; 警告同上 | 未知值一律維持鎖定(R-EXT-LOCK-01) |
 | `provideTabs` 之 `timeoutMs` | 取預設 300000 | 同上 |
 
 - 任何會拋錯之讀取須在副作用(建立日誌、資料庫、伺服器)之前.
+- `null` 視為未給. 不以 lodash `get(opt, …)` 或 `opt.x` 直接取值(2027-01-01 起全部 18 鍵皆經同一個讀取器 `rd`; 原六鍵以 `get` 取值, 給 `null` 時首頁檔為空檔). 交給 `srLogInit` 者為 `rd.rest(['logFd'])` 加上已檢查之 `logFd`, 不展開 `opt`.
+- 新增選項者: 先決定屬上表哪一列, 再同改 JSDoc、README〈API 一覽〉、`api-optRead` 之逐鍵輸入.
 - **盤點指令**: `git grep -nE "getOptReader\(" -- server`(應 4 行: `WWebApi.mjs`、`procLang.mjs`、`provideTabs.mjs`、`srLog.mjs`).
-- **驗證**: `unit-wwebapi-opt` R-OPT-01 四案; `unit-staEvent-golden` SRLOG-001; `unit-provideTabs` PROVIDE-009、010.
+- **驗證**: `unit-wwebapi-opt` R-OPT-01 五案; `api-optRead` OR-1～OR-3b(真伺服器: 逐鍵之未給、`null`、有效、空字串、無效, 驗首頁檔、網站資訊與提示); `unit-staEvent-golden` SRLOG-001; `unit-provideTabs` PROVIDE-009、010.
+- **首頁檔**: 以 `fsReadText` 讀、`fsWriteTextAtomic` 寫, 結果經 `chkFsResult`; 內容相同者不重寫; 寫不成時現檔不變、不留暫存檔, 記 `boot-genEntry` 而服務照常. 驗證: `api-optRead` OR-4、OR-5.
+
+### R-PATH-01 寫入或讀取位置之路徑: 給了而無效即拒, 相對路徑於建構當下轉為絕對路徑, 其後只用該值
+
+- **規則**:
+  - `logFd` 以 `rd.strictPath` 判定(非空字串、不含 NUL), 無效即拋 `invalid opt.logFd`, 先於建立日誌檔與開資料庫; 有效性只在 `WWebApi.mjs` 判斷一次, `srLog.mjs`、`staLogsCore.mjs` 不自行退回預設.
+  - 先檢測再轉: 於同一同步段內以 `path.resolve` 轉為絕對路徑, 其前不得有等待; 對外訊息不含路徑.
+  - 理由: 下游多於每次使用時才換算相對路徑, 建構後 `process.chdir` 即讀寫另一處之同名項目.
+- **站點全集**(本套件對外入口所收或所定之相對路徑):
+
+| 站點 | 使用時點 | 判定 |
+|---|---|---|
+| `opt.logFd`(日誌寫入與統計讀取) | 寫入端 w-syslog 於建立時轉絕對; 統計於每次呼叫時讀 | **已套** |
+| 靜態檔夾 `dist`／`node_modules/w-web-api/dist`(`pathStaticFiles`) | w-serv-hapi 於每次請求時解析 | **已套** |
+| 表時間戳檔 `tableTags-web-api.json`(`fpTableTags`) | 下游每次讀寫時解析 | **已套** |
+| 資料庫連線字串 `url`、`db` | 交 ORM, 於建構當下開啟(同步段內) | 刻意不套: 可為網址(如 `mongodb://…`), 本套件不判斷其種類; `w-orm-lmdb` 已於當下定案(OR-7 一併驗) |
+| 上傳暫存夾 `./uploadTemp` | w-conver-hapi 自定之預設, 本套件未提供選項 | 刻意不套: 本套件沒有上傳功能, 非本套件之入口 |
+| `resolveShellWorker` 之 (c) 後備(`process.cwd()`) | 第一次統計時 | 刻意不套: 只在套件位置與模組解析皆找不到 worker 檔時用於尋找套件自己之檔, 不收外部路徑 |
+| `srv.mjs`、`g_*.mjs` | 執行檔, 啟動時同步讀取 | 不適用 |
+
+- **盤點指令**: `git grep -nE "path\.resolve\(" -- server/WWebApi.mjs`(應 6 行: `logFd`、`pathStaticFiles`、`fpTableTags` 各 1, 首頁檔之組檔名 3).
+- **驗證**: `unit-wwebapi-opt` R-PATH-01(無效值逐種, 且未建立日誌夾與資料庫); `api-optRead` OR-7 三案(子行程於甲夾呼叫、返回後立即換到有同名項目之乙夾: 日誌、統計、首頁、靜態檔、表時間戳檔、資料庫皆在甲夾, 乙夾逐檔未變; 給絕對路徑者相同).
+
+### R-LANG-EXT-01 `opt.kpLangExt` 之某鍵無效者只略過該鍵
+
+- **規則**: 值須為非空物件(逐語系文字); `null`、字串、陣列、空物件等略過該鍵(內建鍵維持內建文字, 新鍵不加入), 其餘照用, `opt.debug` 為 `true` 時提示一次, 伺服器照常啟動. 套用次序: 內建 → `kpLangExt` → `webName`、`webDescription`(後者優先).
+- **站點**: `server/procLang.mjs` 一處, 已套.
+- **驗證**: `unit-procLang` PL-001～004; `api-optRead` OR-6.
 
 ### R-PROXYLIMIT-01 代發請求之輸入與回應上限
 

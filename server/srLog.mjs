@@ -17,10 +17,8 @@ let init = (opt = {}) => {
     //rd
     let rd = getOptReader('w-web-api', opt)
 
-    let fdLog = get(opt, 'logFd', '')
-    if (!isestr(fdLog)) {
-        fdLog = './logs'
-    }
+    //fdLog, 有效性由伺服器入口檢查(WWebApi.mjs 之 opt.logFd, R-PATH-01), 此處不再判斷
+    let fdLog = get(opt, 'logFd', './logs')
 
     //interval, 未給或非 'hr'、'day' 取 'hr'
     let interval = rd.enum('logInterval', 'hr', ['hr', 'day'], '\'hr\' or \'day\'')

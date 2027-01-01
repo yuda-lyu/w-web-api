@@ -89,6 +89,18 @@ describe('unit-apiTreePath', function() {
         assert.deepStrictEqual(JSON.parse(JSON.stringify(t)), { '': { 'API': 'i1' }, 'API': { 'list': 'i2' } })
     })
 
+    it('TP-005b 同一路徑已是群組者不被同名之 API 覆寫；同名 API 重複者後者取代前者：皆與改造前相同', function() {
+        let apis = [
+            { id: 'i1', levels: 'API.a', name: 'b' },
+            { id: 'i2', levels: 'API', name: 'a' },
+            { id: 'i3', levels: 'API', name: 'c' },
+            { id: 'i4', levels: 'API', name: 'c' },
+        ]
+        let t = buildTrNew(apis)
+        assert.deepStrictEqual(t, { API: { a: { b: 'i1' }, c: 'i4' } })
+        assert.deepStrictEqual(t, buildTr(apis, oldPath))
+    })
+
     it('TP-006 name／levels 為原型鍵名(__proto__、constructor、toString、hasOwnProperty): 皆為樹上自有節點，不因繼承值被當成既有群組而消失', function() {
         let apis = [
             { id: 'i0', levels: 'API', name: 'ok' },

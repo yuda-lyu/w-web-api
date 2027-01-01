@@ -1,4 +1,4 @@
-//unit-wwebapi-opt：WWebApi 建構期之設定檢核（CLAUDE_rulebook.md R-ORM-1、R-ORM-2；ADR-038）。純 unit：所有案例皆於伺服器建立之前拋錯，不開埠。
+//unit-wwebapi-opt：WWebApi 建構期之設定檢核（sgud/rule/rulebook_backend.md R-ORM-1、R-ORM-2；ADR-038）。純 unit：所有案例皆於伺服器建立之前拋錯，不開埠。
 //R-ORM-1：w-serv-orm 1.1.9 起移除之 useCheckUser／getUserById／useExcludeWhenNotAdmin——未給、null、false 照常；其他值於「任何副作用之前」拋 Error，
 //  訊息之單一擁有者為 w-serv-orm（以 checkOptRemoved 本身產生期望訊息，不在測試內另寫一份）。
 //R-ORM-2：serverPort 未給取 11005；有給須為 1–65535 之整數（含數字字串），否則拋 'invalid opt.serverPort'。
@@ -142,6 +142,123 @@ describe('unit-wwebapi-opt（WWebApi 建構期之設定檢核：R-ORM-1 三鍵 f
             assert.strictEqual(ctorMsg({ proxyMaxBytes: v }), MSG_SRLOG, `proxyMaxBytes=${JSON.stringify(v)}`)
         }
         assert.strictEqual(DEF_PROXY_MAX_BYTES, 50 * 1024 * 1024)
+    })
+
+    //R-PATH-01: 日誌寫入與統計掃描之資料夾; 寫錯而退回預設者, 日誌寫到他處而不自知, 故給了而無效即拋錯
+    it('R-PATH-01 logFd 無效（空字串、數字、布林、{}、[]、含 NUL、讀取即拋錯）→ 建構即拋 invalid opt.logFd（先於 srLog、未建立日誌資料夾與資料庫）；未給、null、有效字串 → 通過檢查', function() {
+        let cwd = process.cwd()
+        let fdCwd = path.join(FD, 'cwd-logFd')
+        fs.mkdirSync(fdCwd, { recursive: true })
+        process.chdir(fdCwd) //退回預設 './logs' 者會建於此夾, 不動專案之 logs
+        try {
+            for (let v of ['', 0, 5, true, false, {}, ['./logs'], () => './logs']) {
+                assert.strictEqual(ctorMsg({ logFd: v }), 'invalid opt.logFd: must be a non-empty string', `logFd=${String(v)}`)
+            }
+            assert.strictEqual(ctorMsg({ logFd: 'a\u0000b' }), 'invalid opt.logFd: must not contain a NUL character')
+            let opt = {}
+            Object.defineProperty(opt, 'logFd', {
+                enumerable: true,
+                get() {
+                    throw new Error('SYNTH-GETTER-SECRET')
+                },
+            })
+            let msg = ''
+            try {
+                WWebApi(WOrm, URL_DB, 'wapis', fnUser, fnVerify, fnVerify, opt)
+            }
+            catch (err) {
+                msg = err.message
+            }
+            assert.ok(msg.startsWith('invalid opt.logFd: ') && !msg.includes('SYNTH'), msg)
+            for (let v of [undefined, null, './logs', ' ', path.join(FD, 'logs')]) {
+                assert.strictEqual(ctorMsg({ logFd: v }), MSG_SRLOG, `logFd=${String(v)}`)
+            }
+            assert.deepStrictEqual(fs.readdirSync(fdCwd), [], '拋錯前不得建立任何檔案或資料夾')
+        }
+        finally {
+            process.chdir(cwd)
+        }
+        assert.ok(!fs.existsSync(URL_DB), '拋錯前不得建立資料庫')
+    })
+
+    //各鍵只讀一次, 讀取即拋錯者: 嚴格鍵以該鍵之固定訊息拒絕(不帶取值器之錯誤原文), 其餘取預設
+    it('R-OPT-01 讀取即拋錯之鍵：serverPort、proxyAllowInternal、proxyAllowList、logNumKeep 以固定訊息拒絕；其餘取預設而通過；訊息不含取值器之錯誤原文', function() {
+        let run = (key, optMore = {}) => {
+            let nRead = 0
+            let opt = { logFd: path.join(FD, 'logs'), ...optMore }
+            Object.defineProperty(opt, key, {
+                enumerable: true,
+                get() {
+                    nRead++
+                    throw new Error('SYNTH-GETTER-SECRET')
+                },
+            })
+            let msg = ''
+            try {
+                WWebApi(WOrm, URL_DB, 'wapis', fnUser, fnVerify, fnVerify, opt)
+            }
+            catch (err) {
+                msg = err.message
+            }
+            assert.ok(!msg.includes('SYNTH'), `${key}: ${msg}`)
+            assert.strictEqual(nRead, 1, `${key} 讀取次數`)
+            return msg
+        }
+        for (let key of ['serverPort', 'proxyAllowInternal', 'proxyAllowList']) { //另給無效之 logNumKeep: 該鍵未被擋下時亦於起服務之前拋錯, 不開埠、不寫檔
+            assert.strictEqual(run(key, { logNumKeep: -1 }), `invalid opt.${key}`)
+        }
+        assert.ok(run('logNumKeep').startsWith('invalid opt.logNumKeep: '), run('logNumKeep'))
+        for (let key of ['webLogo', 'subfolder', 'urlRedirect', 'showLanguage', 'language', 'lockExternalRows', 'logInterval', 'webName', 'webDescription', 'kpLangExt']) {
+            assert.strictEqual(run(key, { logNumKeep: -1 }), MSG_SRLOG, key)
+        }
+        assert.ok(!fs.existsSync(URL_DB), '拋錯前不得建立資料庫')
+    })
+
+    //檢查與採用須為同一次讀到之值: 讀第二次者, 檢查過之值與實際採用之值可以不同
+    it('R-OPT-01 各鍵只讀一次：首次給有效值、第二次讀取即拋錯之取值器照常通過', function() {
+        let goods = {
+            serverPort: 8574,
+            proxyAllowInternal: true,
+            proxyAllowList: ['10.0.0.5'],
+            isAllowTarget: () => true,
+            proxyMaxBytes: 1024,
+            checkTimeoutMs: 1500,
+            logFd: path.join(FD, 'logs'),
+            logInterval: 'hr',
+            webLogo: 'x',
+            subfolder: '/sub',
+            urlRedirect: 'https://sso.example.com/',
+            showLanguage: 'n',
+            language: 'cht',
+            lockExternalRows: 'n',
+            webName: { eng: 'e', cht: 'c' },
+            webDescription: { eng: 'e', cht: 'c' },
+            kpLangExt: { ok: { eng: 'e', cht: 'c' } },
+        }
+        for (let [key, v] of Object.entries(goods)) {
+            let nRead = 0
+            let opt = Object.defineProperty({ logFd: path.join(FD, 'logs') }, key, {
+                enumerable: true,
+                configurable: true,
+                get() {
+                    nRead++
+                    if (nRead > 1) {
+                        throw new Error(`${key} 讀取第 ${nRead} 次`)
+                    }
+                    return v
+                },
+            })
+            Object.defineProperty(opt, 'logNumKeep', { value: -1, enumerable: true })
+            let msg = ''
+            try {
+                WWebApi(WOrm, URL_DB, 'wapis', fnUser, fnVerify, fnVerify, opt)
+            }
+            catch (err) {
+                msg = err.message
+            }
+            assert.deepStrictEqual([msg, nRead], [MSG_SRLOG, 1], key)
+        }
+        assert.ok(!fs.existsSync(URL_DB), '拋錯前不得建立資料庫')
     })
 
     it('R-OPT-01 checkTimeoutMs、logInterval 無效 → 不拋錯而取預設；opt.debug 為 true 時每鍵警告一次（只含鍵名與規則，不含給入之值），未給 debug 或值有效者不警告；checkTimeoutMs 預設為 10000', function() {

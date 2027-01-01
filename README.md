@@ -23,7 +23,7 @@ A web service for APIs.
 
 | 名稱 | 參數 | 說明 |
 | --- | --- | --- |
-| WWebApi | WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser, [opt], [opt.serverPort], [opt.webName], [opt.webDescription], [opt.webLogo], [opt.subfolder], [opt.urlRedirect], [opt.logFd], [opt.logInterval], [opt.logNumKeep], [opt.checkTimeoutMs], [opt.isAllowTarget], [opt.proxyAllowInternal], [opt.proxyAllowList], [opt.proxyMaxBytes], [opt.lockExternalRows] | API伺服器 |
+| WWebApi | WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser, [opt], [opt.serverPort], [opt.webName], [opt.webDescription], [opt.webLogo], [opt.subfolder], [opt.urlRedirect], [opt.showLanguage], [opt.language], [opt.kpLangExt], [opt.logFd], [opt.logInterval], [opt.logNumKeep], [opt.checkTimeoutMs], [opt.isAllowTarget], [opt.proxyAllowInternal], [opt.proxyAllowList], [opt.proxyMaxBytes], [opt.lockExternalRows], [opt.debug], [opt.funLog] | API伺服器 |
 
 <!-- wpt:api:end -->
 
@@ -189,12 +189,49 @@ console.log(getDiagShape(r), getDiagShape(r.msg))
 
 | 選項 | 說明 |
 |---|---|
+| `opt.logFd` | 日誌資料夾，預設 `./logs`；相對路徑以建構當下之工作目錄定案。未給（含 `null`）取預設；給了而為空字串、非字串或含 NUL 字元者，於建構時拋 `invalid opt.logFd`，不建立任何檔案。 |
 | `opt.logInterval` | 分檔週期：`'hr'`（預設，每小時一檔 `YYYY-MM-DDTHH.log`）或 `'day'`（每日一檔 `YYYY-MM-DD.log`）；其他值取預設 `'hr'`。 |
 | `opt.logNumKeep` | 保留之日誌檔數上限（1 至 1000000000 之整數，可為數字字串），超出者自最舊刪除。未給（含 `null`、空字串）時 `'hr'` 為 8760 檔（365×24）、`'day'` 為 365 檔，即約一年；給了而無效者於建構時拋 `invalid opt.logNumKeep: must be an integer from 1 to 1000000000`。 |
 
 清理於啟動後與其後每小時執行一次，只刪上述命名格式之檔（依目前之分檔週期），資料夾內其他檔案（含另一週期格式之舊檔）不動。例：`{ logInterval: 'day', logNumKeep: 90 }` 約保留 90 天。統計資訊頁讀同一資料夾，縮短保留期即縮短可統計之期間。
 
 ## Upgrade Notes
+
+### Breaking changes since 1.1.136：`logFd` 無效於啟動時拒絕；選項之有效值逐項明定；`provideTabs` 送出前檢核；可以 `/index.html` 開頁
+
+設計紀錄見 `spec/設計要點與取捨.md` ADR-066。設定原本即合於下表「有效值」者，啟動結果、首頁檔與各路由之回覆不變。
+
+**伺服器之設定物件（`opt`）**：下表各選項未給、`undefined` 或 `null` 皆取預設。
+
+| 選項 | 有效值 | 原本給了無效值時 | 自此 | 您該怎麼改 |
+|---|---|---|---|---|
+| `logFd` | 非空字串，不含 NUL 字元 | 靜默改用 `./logs` | 建構即拋 `invalid opt.logFd`，不建立任何檔案 | 改為正確之資料夾路徑；要用預設者不給此選項 |
+| `language` | `'eng'`、`'cht'` | 原樣寫入首頁檔（畫面沒有該語系之文字）；給 `null` 時首頁檔為空檔 | 取預設 `'eng'` | 確認值恰為 `'eng'` 或 `'cht'` |
+| `showLanguage` | `'y'`、`'n'` | 原樣交給畫面：非 `'y'` 者不顯示語系切換，`null` 亦同 | 非 `'y'` 者一律為 `'n'`（不顯示）；`null` 視為未給，即顯示 | 原以 `null` 隱藏語系切換者改給 `'n'` |
+| `subfolder`、`urlRedirect` | 字串 | 原樣使用；給 `null` 時首頁檔為空檔 | 取預設 `''` | 給字串；不需要者不給 |
+| `webLogo` | 字串 | 原樣交給畫面 | 取預設 `''` | 給字串 |
+| `lockExternalRows` | `'y'`、`'n'`、`true`、`false` | 視為 `'y'` | 不變（只多了下述之提示） | 無 |
+| `kpLangExt` | 物件，各鍵之值為含 `eng`、`cht` 之物件 | 任一鍵之值為 `null` 時，伺服器不能啟動 | 只略過該鍵，其餘照用 | 補上該鍵之文字或移除該鍵 |
+
+- **要知道哪些選項寫錯**：給 `opt.debug: true`，每個無效而改用預設之選項會提示一次（只含選項名稱與規則，不含所給之值），以 `console.warn` 輸出，或交給您於 `opt.funLog` 所給之函數。*作法*：升版後先以 `debug: true` 啟動一次。
+- **相對路徑以建構當下之工作目錄定案**：`logFd`、前端靜態檔資料夾 `./dist` 與 `./tableTags-web-api.json`。原本統計資訊、靜態檔與表時間戳檔於每次使用時才換算，建構後以 `process.chdir` 改變工作目錄者會讀寫到另一處。*作法*：建構後才切換工作目錄、且有意讓它們跟著改變者，請於建構前先切換。
+
+**`provideTabs`（外部應用系統之匯入函數）**：下列情形於送出前即以 `Error` 拒絕，不再送出請求。
+
+| 輸入 | 原本 | 自此之 `err.message` |
+|---|---|---|
+| `url` 不是 `http`、`https` 網址 | 送出後失敗，`Request failed: …` | `invalid url: must be an http or https URL` |
+| `keyTable` 不是 `'apis'` | 以**字串** `invalid keyTable[…]` 拒絕 | `invalid keyTable: must be 'apis'`（改為 `Error`，且不含所給之值） |
+| `group` 不是非空字串 | 送出後由伺服器回 `errGroupInvalid` | `invalid group: must be a non-empty string` |
+| `rows` 為空陣列 | 送出後由伺服器回 `errRowsInvalid` | `invalid rows: must be a non-empty array` |
+
+*作法*：以拒絕值之文字分辨上列情形者改比對新文字，並以 `err.message` 讀取（`keyTable` 一項原為字串）。瀏覽器內可給同源之相對網址；有效輸入之請求與結果不變。
+
+**畫面與檔案**：
+
+- **以 `/index.html`（或子目錄下之 `index.html`）開頁者可正常使用**：原本連線位址含檔名，頁面連不上伺服器。不必改設定。
+- **首頁檔 `dist/index.html` 之內容與將寫入者相同時不重寫**，改寫時為一次換上，不會留下空檔或寫到一半之檔。*作法*：以該檔之修改時間判斷服務是否重新啟動者，改看伺服器日誌。
+- **統計資訊**：日誌之事件名恰為 `count` 者只計入該時段之總數（原本會覆寫總數）；事件名恰為 `constructor`、`__proto__` 等者之筆數不再錯誤。
 
 ### Breaking changes since 1.1.135：檢查函數只認 `true` 並有時限；無效設定於啟動時拒絕；代發請求加上限；外部匯入先驗呼叫者
 

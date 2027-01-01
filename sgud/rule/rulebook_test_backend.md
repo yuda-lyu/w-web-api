@@ -105,3 +105,18 @@
 | `test/e2e-display.test.mjs` | e2e | 加 E2E-026～028: 抽屜於縮窄拉寬、窄視窗手動展開、拖到最寬後再展開之並排 | 只作語意斷言(`waitDrawerMode` 以幾何與命中判定), 不設標準圖 |
 
 **改動範圍 → 測試檔**: 改 `server/wrapInjected.mjs`、`server/outKey.mjs`、`WWebApi.mjs` 之路由／函數／檢查函數／選項讀取 → 上列 unit 與 api 各檔 + `api-accessMatrix`、`api-connGate`、`api-adminOnly`、`api-import`; **新增或改名路由、kpFunExt 函數、表操作**者, 同改 `test/tools/accessTable.mjs` 與 `api-accessMatrix`(未改即紅); 改 `LayoutContent.vue` 之 `WDrawer` → `e2e-display`。
+
+## 建構選項逐項明定、路徑定案、以檔名開頁之測試(2027-01-01, wa2079, ADR-066)
+
+| 測試檔 | 層 | 內容 |
+|---|---|---|
+| `test/api-optRead.test.mjs` | api | OR-1～3b 逐鍵之未給、`null`、有效、空字串、無效(首頁檔、網站資訊、提示全文); OR-4、5、5b 首頁檔寫不成、相同不重寫、以改名就位; OR-6 `kpLangExt` 壞鍵; OR-7 建構後換工作目錄; OR-8 `logFd` 指定其他資料夾(埠 8574) |
+| `test/unit-wwebapi-opt.test.mjs` | unit | 加 R-PATH-01(`logFd` 無效逐種)、R-OPT-01(讀取即拋錯之鍵; 各鍵只讀一次, 第二次讀取即拋錯者照常通過) |
+| `test/unit-procLang.test.mjs` | unit | PL-001～004 語系文字之合併 |
+| `test/unit-lockSave.test.mjs` | unit | 加 UNIT-LS-007～010: 與占位衝突相同之文字、併發 100 次、拋錯、同鍵重入 |
+| `test/unit-staLogs-eventKeys.test.mjs`、`test/unit-staPageKeys.test.mjs` | unit | 事件名為 `count`、`constructor`、`__proto__`、空字串: 伺服端(SK-001、002)與統計頁(SPK-001～003; 元件以 `test/tools/vueLoad.mjs` 載入; SPK-004 以樣板編譯器取出列表之 key 驗) |
+| `test/unit-apiTreePath.test.mjs` | unit | 加 TP-005b: 已是群組者不被同名之 API 覆寫, 同名者後者取代前者 |
+| `test/unit-provideTabs.test.mjs` | unit | 改 PROVIDE-003, 加 PROVIDE-012、013: 送出前檢核與相對網址 |
+| `test/unit-getUrlBase.test.mjs`、`test/e2e-init.test.mjs` | unit、e2e | UB-001、002; E2E-007(只作語意斷言, 不設標準圖) |
+
+**改動範圍 → 測試檔**: 改 `WWebApi.mjs` 之選項讀取或首頁檔 → `api-optRead`、`unit-wwebapi-opt`; 改 `procLang.mjs` 之合併 → `unit-procLang`、`unit-outKey`; 改 `staLogsCore.mjs` 之計數 → `unit-staLogs-eventKeys`、`unit-staEvent-golden`; 改 `LayoutContentStats.vue` → `unit-staPageKeys`、`unit-iterSites`、`e2e-stainfor`; 改 `main.js` 之連線 → `unit-getUrlBase`、`e2e-init`。

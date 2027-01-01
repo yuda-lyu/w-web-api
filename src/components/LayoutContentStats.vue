@@ -117,7 +117,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="row in eventRows" :key="row.event" :data-event="row.event">
+                        <tr v-for="row in eventRows" :key="'e:' + row.event" :data-event="row.event">
                             <td style="text-align:left;">
                                 <span class="evt-dot" :style="`background:${colorOf(row.event)};`"></span>{{row.event}}
                             </td>
@@ -252,7 +252,7 @@ export default {
                     }
                 })
                 return acc
-            }, {})
+            }, Object.create(null)) //無原型: 事件名可為 __proto__ 等（R-KEY-01）
             return keys(kp).sort()
         },
 
@@ -283,7 +283,7 @@ export default {
                 return tNew.format()
             })
             return map(gs, function(vs, timeKey) {
-                let merged = { time: timeKey, data: {} }
+                let merged = { time: timeKey, data: Object.create(null) }
                 dataKeyList.forEach(function(k) {
                     //事件名 k 以自有屬性取值（不把事件名組成 lodash 路徑字串：含 . 或 [ 之事件名會被解析為路徑而恆為 0），見 mShare.getFreqVal（R-KEY-01）
                     merged.data[k] = sumBy(vs, function(item) {

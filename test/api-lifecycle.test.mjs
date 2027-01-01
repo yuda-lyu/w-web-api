@@ -1,4 +1,4 @@
-//api-lifecycle：WWebApi 回傳物件之 stop 釋放本套件自建之資源（CLAUDE_rulebook.md R-RES-1；ADR-038）。真伺服器：子行程內以 WWebApi 起 127.0.0.1:8550。
+//api-lifecycle：WWebApi 回傳物件之 stop 釋放本套件自建之資源（sgud/rule/rulebook_backend.md R-RES-1；ADR-038）。真伺服器：子行程內以 WWebApi 起 127.0.0.1:8550。
 //stop 依序：w-serv-hapi 之 stop → cacheSt.clear()（TTL 偵測計時器）→ woItems 之 closeAll()（LMDB）→ srLog.clear()（log worker）；可重複呼叫、回同一 promise。
 //斷言（使用者可觀察之契約）：子行程 ready 後可服務 HTTP（/api/getUserByToken?token=sys 回 success）；呼叫 stop 兩次得同一 promise；stop 後埠即釋放，
 //且子行程**自行結束**（離開碼 0、未印 STILL-ALIVE）。釋放步驟失敗時以 error 事件通知且不中斷其餘釋放（監聽器自身拋錯亦同，經 wsemi evEmit 隔離）。

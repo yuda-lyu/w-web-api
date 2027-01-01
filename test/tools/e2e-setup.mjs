@@ -40,13 +40,20 @@ import {
     createServiceManager,
     registerCleanupHooks,
     resolveE2ePort,
-    probeStuckTooltip as pkgProbeStuckTooltip
+    probeStuckTooltip as pkgProbeStuckTooltip,
+    createDistGuard,
+    warnDistStale,
+    INSTALL_BUDGET_MS
 } from './e2eLib.mjs'
 //基準埠與埠保留(排程第 309 項): e2ePorts.mjs 載入時即呼叫 reserveE2ePorts(基準埠有占用時整組位移並寫入 E2E_PORT_OFFSET), 須早於本檔任何 resolveE2ePort／createServiceManager——
 //  ES 模組先評估被匯入者, 故此匯入之副作用先於本檔本體。
 import { BACKEND_PORT, reservation } from './e2ePorts.mjs'
-//dist/ 備份與原位元組還原(排程第 603 項, 規則帳本 R-E2E-DISTGUARD-01): 建置前備份入版控之 dist/, cleanup 時寫回並逐檔 sha256 回驗, 使跑完測試後 `git status --short dist` 為空
-import { guardDistStart, guardDistRestore } from './distGuard.mjs'
+
+const projRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+
+//dist/ 備份與原位元組還原(排程第 603 項, 規則帳本 R-E2E-DISTGUARD-01): 建置前備份入版控之 dist/, cleanup 時寫回並逐檔 sha256 回驗, 使跑完測試後 `git status --short dist` 為空.
+//  由套件 createDistGuard 執行(備份於 test/_tmp/dist-guard; 同時只允許一個行程; 內有目錄連結即拒; 回驗不符即拋錯並保留備份)
+const distGuard = createDistGuard({ projRoot })
 
 //baseline 產製模式：mocha 帶 --baseline 或 env E2E_REGEN=1 時寫檔；否則 pixelmatch 容差比對。
 //診斷閘門紀律：診斷 env 生效時絕不可寫正式 baseline（技能 references/pixel-mismatch-diagnosis.md §6；getE2eMode 於此拋錯）
@@ -69,7 +76,18 @@ let baseUrl = `http://127.0.0.1:${backendPort}`
 //srgb 色彩、關 LCD/subpixel 字形定位、關 skia runtime opt 與 partial raster，實測截圖 self-consistency 5/5（裸 launch 僅 2/4）。
 //全專案唯一 launchChromium 出口（技能 §3 C1）；測試端 / regen 端 / 探查腳本一律走此 wrapper。
 async function launchBrowser() {
-    return await pkgLaunchBrowser()
+    return await pkgLaunchBrowser({ installTimeout: INSTALL_BUDGET_MS })
+}
+
+//受管瀏覽器缺檔時首次啟動會先安裝(上限 INSTALL_BUDGET_MS), 故於各 e2e 檔之 before(時限 LAUNCH_HOOK_TIMEOUT_MS)先啟動一次, 不使安裝發生在案例之時限內; 同一行程只做一次
+let browserWarmed = false
+async function warmBrowserOnce() {
+    if (browserWarmed) {
+        return
+    }
+    let b = await launchBrowser()
+    await b.close()
+    browserWarmed = true
 }
 //成功訊息用 confirm modal（停留、可穩定截圖）而非 toast（插入後又移除、截圖時序不穩），同 SSO。
 
@@ -99,7 +117,7 @@ let argsOf = (args) => {
 
 //服務生命週期（沿用政策 reuse；套件 createServiceManager）：
 //- startServersOnce：後端實際埠（基準 11005 經保留後）沒人 → 先 build（beforeSpawn phase=start）再 spawn srv.mjs；已被佔用 → 單開時不會發生（保留已換至空閒之組；保留後才被搶走者拋錯寫明占用者，不沿用）；
-//  僅手動設 E2E_PORT_OFFSET（含 0）鎖定埠者才沿用（不 spawn 也不負責關；不重 build，手動起的後端沒關會測到舊碼，見 CLAUDE_process.md）。一次性狀態：之後之呼叫不再偵測；cleanup 後重置。
+//  僅手動設 E2E_PORT_OFFSET（含 0）鎖定埠者才沿用（不 spawn 也不負責關；不重 build，手動起的後端沒關會測到舊碼，見 sgud/proc/process.md）。一次性狀態：之後之呼叫不再偵測；cleanup 後重置。
 //- restartBackend：殺自建並等後端埠釋放；無自建而被佔用 → 只殺「身分已確認屬本實例」者（reservation.killOwnListeners，規格 E4），其餘占用者（含別的套件之測試、手動起之同專案後端）
 //  不殺、拋錯寫明占用者（2026-11-05 前依埠殺任何監聽者, CLAUDE.md 明文例外, 已實測會殺到別人，見規則帳本 R-E2E-PORT-01）；
 //  之後 spawn `node srv.mjs <pathSettings>` 等 ready。srv.mjs 啟動時依設定注入 dist/index.html；
@@ -113,8 +131,8 @@ let services = createServiceManager({
             readyTimeoutMs: 30000,
             beforeSpawn: ({ phase }) => {
                 if (phase === 'start') {
-                    //建置會清空 dist/ 並寫出新 hash 檔(後端固定 serve cwd 下之 dist/, 產品碼無 opt 可改靜態檔夾): 先備份, cleanup 時還原(distGuard.mjs; 前次被強制結束之殘留備份於此先還原)
-                    let g = guardDistStart()
+                    //建置會清空 dist/ 並寫出新 hash 檔(後端固定 serve cwd 下之 dist/, 產品碼無 opt 可改靜態檔夾): 先備份, cleanup 時還原(前次被強制結束之殘留備份於此先還原)
+                    let g = distGuard.start()
                     console.log(`[e2e-setup] dist backed up (${g.nFiles} files${g.staleRestored ? ', stale backup restored first' : ''}); building dist (vue-cli build)...`)
                     execSync('npm run build', { stdio: 'ignore', windowsHide: true })
                 }
@@ -129,12 +147,19 @@ let services = createServiceManager({
     //onCleanup 於自建後端已終止之後同步呼叫: 還原 dist/(無備份時不動作; 建置未發生或沿用既有服務者無備份)
     onCleanup: () => {
         cleanupTempSettings()
-        guardDistRestore()
+        distGuard.restore()
     },
 })
 
+//起服務後核對 dist/ 是否舊於 src/(只印告警, 不擋): 自建後端者必先建置; 沿用既有後端者(鎖定埠)不重建, 可能測到舊碼.
+//index.html、index.tmp 不計: 前者由後端每次啟動時寫出, 後者由 e2e-init 寫出, 皆不代表建置時間
+let distChecked = false
 async function startServersOnce() {
     await services.startServersOnce()
+    if (!distChecked) {
+        distChecked = true
+        warnDistStale({ projRoot, srcDirs: ['src', 'public'], distDir: 'dist', ignore: [/^dist\/index\.(html|tmp)$/] })
+    }
 }
 
 async function restartBackend(pathSettings = './settings.json') {
@@ -312,5 +337,6 @@ export {
     baseUrl,
     chromiumLaunchArgs,
     launchBrowser,
+    warmBrowserOnce,
     composeBox,
 }

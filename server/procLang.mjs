@@ -682,8 +682,13 @@ let init = (opt = {}) => {
     //rd
     let rd = getOptReader('w-web-api', opt)
 
-    //kpLangExt
-    let kpLangExt = rd('kpLangExt', {}, iseobj, 'a non-empty object')
+    //kpLangExt, 某鍵之值非逐語系文字物件(null、字串、空物件等)者略過該鍵: 內建鍵維持內建文字, 新鍵不加入
+    let exts = Object.entries(rd('kpLangExt', {}, iseobj, 'a non-empty object'))
+    let extsOk = exts.filter(([, v]) => iseobj(v))
+    if (extsOk.length < exts.length) {
+        rd.warn('kpLangExt', 'an object whose values are non-empty objects', '{} for those keys')
+    }
+    let kpLangExt = Object.fromEntries(extsOk)
 
     //webName
     let webName = rd('webName', {}, iseobj, 'a non-empty object')

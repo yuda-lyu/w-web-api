@@ -70,7 +70,7 @@ function resolveShellWorker(p = {}) {
         try {
             name = JSON.parse(readFileSync(path.join(dirPkg, 'package.json'), 'utf8')).name
         }
-        catch (err) {}
+        catch (err) {} //讀不到或非 JSON 者視為名稱不符, 記入 tried 後改試下一位置
         let fp = path.join(dirPkg, rel)
         if (name !== pkgName) {
             tried.push(`(a) ${path.join(dirPkg, 'package.json')} name[${name}]`)

@@ -123,10 +123,53 @@ describe('unit-provideTabs', function() {
         assert.strictEqual(err.message, 'Request failed: TypeError')
     })
 
-    //fetch 例外：網址無法解析 → fetch 之 TypeError 原文為完整網址；cause.code 為 ERR_INVALID_URL
+    //網址無法解析：送出前即拒絕，訊息為固定文字
     it('PROVIDE-003 網址無法解析：reject 之 Error 不含網址', async function() {
         let err = await rejectOf(`http://[${SECRET}/syncAndReplaceTabs?token=${SECRET}&keyTable=apis`)
-        assert.strictEqual(err.message, 'Request failed: TypeError ERR_INVALID_URL')
+        assert.strictEqual(err.message, 'invalid url: must be an http or https URL')
+    })
+
+    //參數於送出前檢核（同伺服器端之必要條件）：固定文字，不含輸入值
+    it('PROVIDE-012 url、keyTable、group、rows 無效：送出前即 reject 固定文字之 Error，不送出、不含輸入值', async function() {
+        bodies.length = 0
+        let urlGood = `http://127.0.0.1:${PORT}/ok`
+        let msgOf = async (...args) => {
+            let err = null
+            await provideTabs(...args).catch((e) => {
+                err = e
+            })
+            assert.ok(err instanceof Error, `應以 Error reject（實得 ${String(err)}）`)
+            return err.message
+        }
+        for (let v of [undefined, null, '', 5, {}, 'ftp://a.com/x', 'http:a.com', ` ${urlGood}`, `file:///${SECRET}`]) {
+            assert.strictEqual(await msgOf(v, 'apis', 'g', rows), 'invalid url: must be an http or https URL', String(v))
+        }
+        for (let v of [undefined, null, '', 'users', SECRET, 'constructor', '__proto__', {}, ['apis']]) { //['apis'] 轉為字串即 'apis', 仍非字串
+            assert.strictEqual(await msgOf(urlGood, v, 'g', rows), 'invalid keyTable: must be \'apis\'', String(v))
+        }
+        for (let v of [undefined, null, '', 5, {}, ['g']]) {
+            assert.strictEqual(await msgOf(urlGood, 'apis', v, rows), 'invalid group: must be a non-empty string', String(v))
+        }
+        assert.strictEqual(await msgOf(urlGood, 'apis', 'g', []), 'invalid rows: must be a non-empty array')
+        assert.strictEqual(await msgOf(urlGood, 'apis', 'g', 'x'), 'invalid rows: not an array')
+        assert.strictEqual(bodies.length, 0, '不得送出任何請求')
+    })
+
+    //瀏覽器端可給相對網址（由頁面網址補成），故檢核時照收；Node 之 fetch 不收相對網址，其錯誤照既有方式回報
+    it('PROVIDE-013 相對網址通過檢核而交給 fetch：送出之網址為所給之原字串', async function() {
+        let calls = []
+        let fnFetch = globalThis.fetch
+        globalThis.fetch = async (u) => {
+            calls.push(u)
+            return { ok: true, json: async () => ({ state: 'success', msg: { nAdd: 1 } }) }
+        }
+        try {
+            assert.deepStrictEqual(await provideTabs('/syncAndReplaceTabs?keyTable=apis', 'apis', 'g', rows), { nAdd: 1 })
+        }
+        finally {
+            globalThis.fetch = fnFetch
+        }
+        assert.deepStrictEqual(calls, ['/syncAndReplaceTabs?keyTable=apis'])
     })
 
     //非 2xx：維持既有 Error 訊息（同 axios 格式，ADR-029）

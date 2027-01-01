@@ -8,7 +8,7 @@ import { fieldsPublic } from '../src/schema/contracts/apis.mjs'
 function pickPublicRow(row) {
     let o = {}
     for (let k of fieldsPublic) {
-        o[k] = Object.prototype.hasOwnProperty.call(row, k) ? row[k] : ''
+        o[k] = Object.hasOwn(row, k) ? row[k] : ''
     }
     return o
 }
@@ -22,7 +22,7 @@ function pickPublicRows(rows) {
     }
     let rs = []
     for (let row of rows) {
-        if (iseobj(row) && Object.prototype.hasOwnProperty.call(row, 'isActive') && row.isActive === 'y') {
+        if (iseobj(row) && Object.hasOwn(row, 'isActive') && row.isActive === 'y') {
             rs.push(pickPublicRow(row))
         }
     }

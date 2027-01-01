@@ -47,7 +47,7 @@ function procApis(deps = {}) {
                 return Promise.reject(err.readKey) //讀取階段失敗(已記 srLog)
             }
             let k = getRejectKey(err)
-            if (isestr(k) && Object.prototype.hasOwnProperty.call(kpRejectKey, k)) {
+            if (isestr(k) && Object.hasOwn(kpRejectKey, k)) {
                 return Promise.reject(kpRejectKey[k])
             }
             if (k === 'rowsInvalid') {
@@ -71,7 +71,7 @@ function procApis(deps = {}) {
         if (!isPlainObject(opt)) { //空物件 {} 亦為合法之 opt（wsemi iseobj 視空物件為 false，故不用之）
             return { ok: false }
         }
-        let has = Object.prototype.hasOwnProperty.call(opt, 'baseline')
+        let has = Object.hasOwn(opt, 'baseline')
         return { ok: true, baseline: has ? opt.baseline : undefined }
     }
 
@@ -194,10 +194,10 @@ function procApis(deps = {}) {
             if (lockExternalRows !== false && !isValidGroupValue(o.group)) { //外部列受保護: group 須為合法字串(陣列、數字、孤立代理字元等會使「檢查之值」不同於「寫入之值」, 見 isValidGroupValue)
                 return Promise.reject('errApiRowInvalid')
             }
-            if (Object.prototype.hasOwnProperty.call(o, 'authType') && !isestr(o.authType)) {
+            if (Object.hasOwn(o, 'authType') && !isestr(o.authType)) {
                 o.authType = 'none'
             }
-            if (Object.prototype.hasOwnProperty.call(o, 'contentType') && !isestr(o.contentType)) {
+            if (Object.hasOwn(o, 'contentType') && !isestr(o.contentType)) {
                 o.contentType = 'application/json'
             }
 
@@ -226,7 +226,7 @@ function procApis(deps = {}) {
                                     }
                                     oWrite = pickLocalFields(o)
                                 }
-                                else if (Object.prototype.hasOwnProperty.call(o, 'group')) {
+                                else if (Object.hasOwn(o, 'group')) {
                                     let g = normGroup(o.group)
                                     if (g !== '' && g !== normGroup(old.group)) {
                                         let gs = await readExternalGroups(g, 'kpfun-saveApi')
