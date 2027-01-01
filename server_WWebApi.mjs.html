@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WWebApi.html">WWebApi</a></li></ul><h3>Global</h3><ul><li><a href="global.html#applyDeletedRow">applyDeletedRow</a></li><li><a href="global.html#applySavedRow">applySavedRow</a></li><li><a href="global.html#checkRowIds">checkRowIds</a></li><li><a href="global.html#createErrOut">createErrOut</a></li><li><a href="global.html#createGuardedLookup">createGuardedLookup</a></li><li><a href="global.html#createLockSave">createLockSave</a></li><li><a href="global.html#createRecentRows">createRecentRows</a></li><li><a href="global.html#createTargetPolicy">createTargetPolicy</a></li><li><a href="global.html#fmtVars">fmtVars</a></li><li><a href="global.html#getExternalChanged">getExternalChanged</a></li><li><a href="global.html#getExternalGroups">getExternalGroups</a></li><li><a href="global.html#getLockExternalRows">getLockExternalRows</a></li><li><a href="global.html#getOptDataChannel">getOptDataChannel</a></li><li><a href="global.html#isBlockedByExternalGroup">isBlockedByExternalGroup</a></li><li><a href="global.html#isBlockedTargetError">isBlockedTargetError</a></li><li><a href="global.html#isExternalRow">isExternalRow</a></li><li><a href="global.html#isInternalAddress">isInternalAddress</a></li><li><a href="global.html#isMixedRow">isMixedRow</a></li><li><a href="global.html#isValidGroupValue">isValidGroupValue</a></li><li><a href="global.html#normGroup">normGroup</a></li><li><a href="global.html#ormFail">ormFail</a></li><li><a href="global.html#parseAllowInternal">parseAllowInternal</a></li><li><a href="global.html#parseTimeLength">parseTimeLength</a></li><li><a href="global.html#pickLocalFields">pickLocalFields</a></li><li><a href="global.html#resolveShellWorker">resolveShellWorker</a></li><li><a href="global.html#submitGuard">submitGuard</a></li><li><a href="global.html#summarizeExternal">summarizeExternal</a></li><li><a href="global.html#toOutKey">toOutKey</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="WWebApi.html">WWebApi</a></li></ul><h3>Global</h3><ul><li><a href="global.html#applyDeletedRow">applyDeletedRow</a></li><li><a href="global.html#applySavedRow">applySavedRow</a></li><li><a href="global.html#checkRowIds">checkRowIds</a></li><li><a href="global.html#createErrOut">createErrOut</a></li><li><a href="global.html#createGuardedLookup">createGuardedLookup</a></li><li><a href="global.html#createLockSave">createLockSave</a></li><li><a href="global.html#createRecentRows">createRecentRows</a></li><li><a href="global.html#createTargetPolicy">createTargetPolicy</a></li><li><a href="global.html#fmtVars">fmtVars</a></li><li><a href="global.html#getExternalChanged">getExternalChanged</a></li><li><a href="global.html#getExternalGroups">getExternalGroups</a></li><li><a href="global.html#getLockExternalRows">getLockExternalRows</a></li><li><a href="global.html#getOptDataChannel">getOptDataChannel</a></li><li><a href="global.html#getUrlBase">getUrlBase</a></li><li><a href="global.html#isBlockedByExternalGroup">isBlockedByExternalGroup</a></li><li><a href="global.html#isBlockedTargetError">isBlockedTargetError</a></li><li><a href="global.html#isExternalRow">isExternalRow</a></li><li><a href="global.html#isInternalAddress">isInternalAddress</a></li><li><a href="global.html#isMixedRow">isMixedRow</a></li><li><a href="global.html#isValidGroupValue">isValidGroupValue</a></li><li><a href="global.html#normGroup">normGroup</a></li><li><a href="global.html#ormFail">ormFail</a></li><li><a href="global.html#parseAllowInternal">parseAllowInternal</a></li><li><a href="global.html#parseTimeLength">parseTimeLength</a></li><li><a href="global.html#pickLocalFields">pickLocalFields</a></li><li><a href="global.html#resolveShellWorker">resolveShellWorker</a></li><li><a href="global.html#submitGuard">submitGuard</a></li><li><a href="global.html#summarizeExternal">summarizeExternal</a></li><li><a href="global.html#toOutKey">toOutKey</a></li></ul>
     
 </nav>
 
@@ -46,11 +46,11 @@
     <section>
         <article>
             <pre class="prettyprint source linenums"><code>import path from 'path'
-import fs from 'fs'
 import get from 'lodash-es/get.js'
 import j2o from 'wsemi/src/j2o.mjs'
 import iseobj from 'wsemi/src/iseobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
+import isstr from 'wsemi/src/isstr.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import ispint from 'wsemi/src/ispint.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
@@ -61,6 +61,9 @@ import strdelright from 'wsemi/src/strdelright.mjs'
 import pm2resolve from 'wsemi/src/pm2resolve.mjs'
 import fsIsFolder from 'wsemi/src/fsIsFolder.mjs'
 import fsIsFile from 'wsemi/src/fsIsFile.mjs'
+import fsReadText from 'wsemi/src/fsReadText.mjs'
+import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
+import chkFsResult from 'wsemi/src/chkFsResult.mjs'
 import replace from 'wsemi/src/replace.mjs'
 import cacheSt from 'wsemi/src/cacheSt.mjs'
 import evEmit from 'wsemi/src/evEmit.mjs'
@@ -106,10 +109,13 @@ import ds from '../src/schema/index.mjs'
  * @param {Integer} [opt.serverPort=11005] 輸入伺服器通訊port，須為1至65535之整數（可為數字字串），未給(undefined或null)時取預設11005，有給但無效時建構即拋錯'invalid opt.serverPort'，預設11005
  * @param {Object} [opt.webName={}] 輸入站台名稱物件，至少包含語系eng與cht鍵的名稱，預設{}
  * @param {Object} [opt.webDescription={}] 輸入站台描述物件，至少包含語系eng與cht鍵的名稱，預設{}
- * @param {String} [opt.webLogo=''] 輸入站台logo字串，採base64格式，預設''
- * @param {String} [opt.subfolder=''] 輸入站台所在子目錄字串，提供站台位於內網採反向代理進行服務時，故需支援位於子目錄情形，預設''
- * @param {String} [opt.urlRedirect=''] 輸入錯誤時自動轉址字串，提供站台例如無法登入或驗證失敗時須自動轉址，預設''
- * @param {String} [opt.logFd='./logs'] 輸入log紀錄儲存位置字串（srLog 寫入與統計掃描共用），預設'./logs'
+ * @param {String} [opt.webLogo=''] 輸入站台logo字串，採base64格式，非字串時取預設，預設''
+ * @param {String} [opt.subfolder=''] 輸入站台所在子目錄字串，提供站台位於內網採反向代理進行服務時，故需支援位於子目錄情形，非字串時取預設，預設''
+ * @param {String} [opt.urlRedirect=''] 輸入錯誤時自動轉址字串，提供站台例如無法登入或驗證失敗時須自動轉址，非字串時取預設，預設''
+ * @param {String} [opt.showLanguage='y'] 輸入是否於畫面顯示語系切換，可選'y'或'n'，未給(undefined或null)時取預設，有給但非'y'者皆視為'n'，預設'y'
+ * @param {String} [opt.language='eng'] 輸入畫面之初始語系，可選'eng'或'cht'，給其他值時取預設，預設'eng'
+ * @param {Object} [opt.kpLangExt={}] 輸入擴充或覆寫之語系文字物件，鍵為語系鍵，值為含eng與cht之物件；某鍵之值非物件或為空物件者略過該鍵（內建鍵維持內建文字），其餘照用，預設{}
+ * @param {String} [opt.logFd='./logs'] 輸入log紀錄儲存位置字串（srLog 寫入與統計掃描共用），相對路徑以建構當下之工作目錄定案，未給(undefined或null)時取預設，有給但非有效字串、為空字串或含NUL字元時，於建立任何檔案之前拋錯'invalid opt.logFd'，預設'./logs'
  * @param {String} [opt.logInterval='hr'] 輸入log紀錄檔案拆檔時長字串，可選'hr'或'day'，給其他值取預設，預設'hr'
  * @param {Integer} [opt.logNumKeep=null] 輸入log檔保留數上限，須為1至1000000000之整數（可為數字字串），超出者自最舊刪除，未給（含空字串）採w-syslog預設(hr模式365*24、day模式365)，有給但無效時建構即拋錯'invalid opt.logNumKeep: must be an integer from 1 to 1000000000'，預設null
  * @param {Integer} [opt.checkTimeoutMs=10000] 輸入四個檢查函數（getUserByToken、verifyClientUser、verifyAppUser、opt.isAllowTarget）每次呼叫之時限，單位毫秒，須為1至2147483647之整數，無效時取預設，預設10000。逾時視同檢查失敗（查無使用者或不通過）並於後端log記一筆警告，其後才得到之結果捨棄。同一值亦交給w-serv-hapi作為連線檢查與執行身分檢查之時限。時限只對回傳Promise者有效：同步執行之函數（如同步讀檔、大量運算）執行期間無法中斷，請改寫為非同步
@@ -118,6 +124,8 @@ import ds from '../src/schema/index.mjs'
  * @param {Array} [opt.proxyAllowList=[]] 輸入測試分頁proxy之內網與本機位址放行清單（調整內建拒絕之範圍），項為字串：IP（'127.0.0.1'、'::1'）、CIDR（'10.0.0.0/8'、'fd00::/8'）或主機名（'api.internal'，不分大小寫，不含port與萬用字元）。IP與CIDR涵蓋之位址不受內建拒絕（IPv4映射之IPv6亦以其IPv4比對）；主機名所列之主機其解析結果不受內建拒絕（含解析到內網，故只列可信之主機名）。公開位址不受此清單影響；此清單只放寬內建拒絕，不放寬opt.isAllowTarget。項不合法（非字串、格式錯誤）或非陣列時建構即拋錯'invalid opt.proxyAllowList'，預設[]
  * @param {Integer} [opt.proxyMaxBytes=52428800] 輸入測試分頁proxy之回應本體上限，單位位元組（以gzip、br等解壓縮後計），須為1至4294967295之整數（可為數字字串），邊接收邊計數，超過即停止接收並回err-key 'errProxyResponseTooLarge'，有給但無效時建構即拋錯'invalid opt.proxyMaxBytes: must be an integer from 1 to 4294967295'，預設52428800（50 MiB）
  * @param {String} [opt.lockExternalRows='y'] 輸入後台是否不得動外部列（srcKey為非空字串，即經syncAndReplaceTabs由外部來源匯入之API）與外部管理之群組（group內存在外部列者），可選'y'或'n'，預設'y'。'y'時伺服端強制：外部列不可刪除（deleteExternalRowDenied）、不可改group與srcKey及外部擁有欄位（order、name、description、url、method、version、group、levels、keywords、state、creator、dataSource、mdInputParams、inputExample、mdOutputParams、outputExample；saveExternalRowChanged），本系統擁有欄位（tokens、testBaseUrl、authType、authConfigJson、defaultHeadersJson、defaultQueryJson、defaultBodyJson、contentType）仍可改；外部管理之群組不可由後台新增列，也不可把列改入該群組（saveExternalGroupDenied）；違規整次拒收、零寫入，前端同步顯示鎖頭、欄位唯讀、刪除鈕停用與說明。給'n'回到升版前行為（後台可改可刪外部列、可在外部管理之群組新增列，下次匯入以外部為主覆蓋或刪除）。外部匯入（syncAndReplaceTabs）不受此選項影響。升版後既有庫中srcKey為非空之列即視為外部列而唯讀，請先依README Upgrade Notes盤點（g_auditExternalRows.mjs）
+ * @param {Boolean} [opt.debug=false] 輸入是否於選項無效而改用預設時提示布林值，恰為true才提示，同一行程每個選項只提示一次，訊息只含選項名稱與規則而不含給入之值，預設false
+ * @param {Function} [opt.funLog=null] 輸入接收上述提示之函數，未給時以console.warn輸出，只於opt.debug為true時使用，預設null
  * @returns {Object} 系統函數收緊（1.1.19起，w-serv-hapi須^1.1.8）：資料通道之三個系統函數（[sys:getFuncList]、[sys:getTableTags]、[sys:polling]）中，本套件顯式只公開[sys:getFuncList]（sysFuncsPublic），[sys:getTableTags]與輪詢[sys:polling]須有效身分；框架預設三者皆公開，本套件不採預設。輪詢須於請求本體帶有效__sysToken__（新前端元件隨w-serv-hapi 1.1.8起自動帶登入後之token），已發布之舊前端建置檔之輪詢不帶token，升版後被拒，使用者須重新載入頁面（見README Upgrade Notes）。資料通道本就先經連線閘（只限系統管理者）與執行身分驗證（getUserIdByToken，對空或無效token拒絕），故[sys:getFuncList]雖列為公開，實際仍須有效身分。回傳w-serv-hapi之伺服器事件物件，可監聽error事件，並提供ready函數（回傳promise，啟動成功時resolve為hapi伺服器實體）、getServer與getInstWConverServer函數，以及stop函數：依序停止伺服器（w-serv-hapi之stop）、清除本套件之快取計時器、關閉各資料表ORM之連線、關閉後端log，可重複呼叫並回傳同一promise，之後不可再使用本實例。建構於資源建立後失敗時，已建立之資源於拋錯前釋放。資料通道只開放表操作select（同步用），寫入一律經kpFunExt之saveApi與deleteApi。本函數與參考部署皆不註冊process之unhandledRejection與uncaughtException監聽，未處理之rejection會依Node預設終止行程，宜由行程管理器重啟
  * @example
  *
@@ -262,10 +270,15 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     checkOptRemoved(opt)
 
 
-    //serverPort: 未給(undefined 或 null)取 11005; 有給須為 1 至 65535 之整數(含數字字串), 否則建構即拋錯, 不退回預設 (R-ORM-2, ADR-038)
+    //rd: opt 各鍵一律經此讀取, 每鍵只取一次（R-OPT-01，ADR-065）。須拒絕啟動者（serverPort、proxyAllowInternal、proxyAllowList、isAllowTarget、proxyMaxBytes、logFd、logNumKeep）皆於任何副作用之前檢核；
+    //其餘無效者用預設，opt.debug 為 true 時由讀取器提示一次（只含鍵名與規則）
+    let rd = getOptReader('w-web-api', opt)
+
+
+    //serverPort: 未給(undefined 或 null)取 11005; 有給須為 1 至 65535 之整數(含數字字串), 否則(含讀取即拋錯者)建構即拋錯, 不退回預設 (R-ORM-2, ADR-038)
     //why: 原對無效值靜默改用 11005; w-serv-hapi 1.1.6 起對超過 65535 者又靜默改聽 8080(前端 dev server 之埠), 設定錯誤將無聲生效
-    let serverPort = get(opt, 'serverPort')
-    if (serverPort === undefined || serverPort === null) {
+    let serverPort = rd.read('serverPort')
+    if (rd.status('serverPort') === 'absent') {
         serverPort = 11005
     }
     else if (!ispint(serverPort) || cint(serverPort) > 65535) {
@@ -277,33 +290,43 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
     //proxyTargetPolicy: 測試分頁代發請求之內建目標位址政策（預設拒絕內網與本機位址；opt.proxyAllowInternal 整體開關、opt.proxyAllowList 調整；P1, ADR-049, R-PROXYTARGET-01）。
     //須於任何副作用（srLog 初始化起）之前檢核，設定不合法即拋錯、不留資源，且不退回預設（設定寫錯不得靜默生效）
+    //讀取即拋錯者讀為 undefined, 與未給分不出來, 故先判 status: 不可當成預設之放寬或收緊
     let proxyTargetPolicy = null
     try {
-        proxyTargetPolicy = createTargetPolicy({ allowInternal: get(opt, 'proxyAllowInternal'), allowList: get(opt, 'proxyAllowList') })
+        for (let key of ['proxyAllowInternal', 'proxyAllowList']) {
+            if (rd.status(key) === 'unreadable') {
+                throw new Error(`invalid opt.${key}`)
+            }
+        }
+        proxyTargetPolicy = createTargetPolicy({ allowInternal: rd.read('proxyAllowInternal'), allowList: rd.read('proxyAllowList') })
     }
     catch (err) {
-        //createTargetPolicy 之 throw 皆為固定詞彙（invalid opt.proxyAllowInternal、invalid opt.proxyAllowList，不含設定值）；
-        //opt 之取值器若自行拋錯，其訊息非固定詞彙，不印，只給錯誤名稱與代碼
+        //上列之 throw 皆為固定詞彙（invalid opt.proxyAllowInternal、invalid opt.proxyAllowList，不含設定值）；
+        //清單之項自行拋錯（如陣列之取值器）者其訊息非固定詞彙，不印，只給錯誤名稱與代碼
         let msg = get(err, 'message')
         console.log(isestr(msg) &amp;&amp; /^invalid opt\.[A-Za-z]+$/.test(msg) ? msg : getDiagBriefErr(err))
         throw err
     }
 
 
-    //以下三鍵經 getOptReader 讀取（R-OPT-01，ADR-065），亦須於任何副作用之前：isAllowTarget、proxyMaxBytes 給了而無效即拋錯，不退回預設（目標檢核寫錯而不生效、上限寫錯而變大皆不得無聲）
-    let rd = getOptReader('w-web-api', opt)
+    //isAllowTarget、proxyMaxBytes 給了而無效即拋錯，不退回預設（目標檢核寫錯而不生效、上限寫錯而變大皆不得無聲）
     let isAllowTarget = rd.strict('isAllowTarget', null, isfun, 'a function') //測試分頁 proxy 之目標檢核（含轉址每一跳），交 procProxy
     let proxyMaxBytes = rd.strictInt('proxyMaxBytes', DEF_PROXY_MAX_BYTES, { use: 'count', min: 1 }, 'an integer from 1 to 4294967295') //測試分頁 proxy 之回應本體上限
     let checkTimeoutMs = rd.int('checkTimeoutMs', DEF_CHECK_TIMEOUT_MS, { use: 'timer', min: 1 }, 'an integer from 1 to 2147483647') //檢查函數之時限（R-CHECK-01），無效取預設
 
 
+    //logFd: srLog 寫入與 staEvent 統計掃描共用之 log 資料夾（R-PATH-01）。給了而無效即拋錯；有效性只在此檢查，下游不再判斷；
+    //檢測後即以當下之工作目錄轉為絕對路徑：統計於每次呼叫才開檔，其間工作目錄改變者不得改讀他處
+    let logFd = path.resolve(rd.strictPath('logFd', './logs'))
+
+
     //webLogo
-    let webLogo = get(opt, 'webLogo', '')
+    let webLogo = rd('webLogo', '', isstr, 'a string', '\'\'')
 
 
     //subfolder
-    let subfolder = get(opt, 'subfolder', '')
-    if (isestr(subfolder)) {
+    let subfolder = rd('subfolder', '', isstr, 'a string', '\'\'')
+    if (subfolder !== '') {
         if (strright(subfolder, 1) === '/') { //右邊不需要給「/」
             subfolder = strdelright(subfolder, 1)
         }
@@ -314,25 +337,29 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
 
 
     //urlRedirect
-    let urlRedirect = get(opt, 'urlRedirect', '')
+    let urlRedirect = rd('urlRedirect', '', isstr, 'a string', '\'\'')
 
 
-    //params
-    let showLanguage = get(opt, 'showLanguage', 'y')
-    let language = get(opt, 'language', 'eng')
-    let logFd = get(opt, 'logFd', './logs') //srLog 寫入 + staEvent 統計共用之 log 資料夾
+    //showLanguage: 未給取 'y'; 給了而非 'y' 一律 'n'
+    let showLanguage = rd.status('showLanguage') === 'absent' ? 'y' : rd.enum('showLanguage', 'n', ['y', 'n'])
+
+
+    //language
+    let language = rd.enum('language', 'eng', ['eng', 'cht'])
+
 
     //lockExternalRows: 後台是否不得動外部列（srcKey 非空者）與外部管理之 group（預設 true; 僅 'n' 或 false 關閉, 回到 run01 行為; 原則 5, ADR-044, R-EXT-LOCK-01）
     //未知值（'N'、0、null 等）一律維持開啟（預設拒絕, 原則 1）
-    let lockExternalRows = getLockExternalRows(get(opt, 'lockExternalRows', 'y'))
+    let lockExternalRows = getLockExternalRows(rd.enum('lockExternalRows', 'y', ['y', 'n', true, false]))
 
 
     //kpLang
-    let kpLang = procLang({ kpLangExt: get(opt, 'kpLangExt'), webName: get(opt, 'webName'), webDescription: get(opt, 'webDescription'), debug: get(opt, 'debug'), funLog: get(opt, 'funLog') }) //交原值：未給者不警告
+    let kpLang = procLang({ kpLangExt: rd.read('kpLangExt'), webName: rd.read('webName'), webDescription: rd.read('webDescription'), debug: rd.debug, funLog: rd.funLog }) //交原值：未給者不警告
 
 
     //srLog（後端 log；錯誤一律 log err-key 供識別，對齊 w-web-sso）。為本建構子第一個副作用（起 log worker、清舊 log），其後之建構失敗須釋放之（R-RES-1）
-    let srLog = srLogInit(opt)
+    //opt 不展開而以 rd.rest 之新物件加上已檢查之 logFd：讀取即拋錯之鍵於其中仍為無法讀取者，由 srLog 之讀取器依各鍵之規則處置
+    let srLog = srLogInit(Object.assign(rd.rest(['logFd']), { logFd }))
 
     //印權杖一律經 wsemi maskDiagToken（前後各至多 4 字＋長度、陣列逐元素、其他型別只給型別；ADR-033、ADR-064）；
     //印整包查詢參數（req.query）一律只給鍵名（wsemi getDiagShape）（ADR-057）。
@@ -377,7 +404,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
         //拋出前釋放已建立之 srLog（R-RES-1），否則其 log worker 撐住呼叫端之行程
         console.log('WServOrm init failed', getDiagBriefErr(err)) //外來錯誤只給名稱與代碼；err 本身照常於下方拋出
         ormLog.close()
-        srLog.clear().catch(() => {})
+        srLog.clear().catch(() => {}) //釋放失敗不掩蓋下方拋出之原錯誤, 亦不成為未處理之拒絕
         throw err
     }
     let { woItems, procOrm, closeAll, withTabLocks, guardWrite } = wp
@@ -796,6 +823,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     if (fsIsFolder(npmPathStaticFiles)) {
         pathStaticFiles = npmPathStaticFiles
     }
+    pathStaticFiles = path.resolve(pathStaticFiles) //以建構當下之工作目錄定案（R-PATH-01）：w-serv-hapi 於每次請求才解析相對路徑
     // console.log('pathStaticFiles', pathStaticFiles)
 
 
@@ -812,12 +840,14 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
             throw new Error(`invalid fpEntryIn`)
         }
         let fpEntryOut = path.resolve(pathStaticFiles, fnEntryOut)
-        let c = fs.readFileSync(fpEntryIn, 'utf8')
+        let c = chkFsResult(fsReadText(fpEntryIn), 'can not read entry')
         c = replace(c, '/mapi/', '{sfd}/') //方法同genEntry
         c = replace(c, '{sfd}', subfolder)
         c = replace(c, '{urlRedirect}', urlRedirect)
         c = replace(c, '{language}', language) //注入初始語系 → window.___pmwperm___.language（前端 getLang 之來源之一）
-        fs.writeFileSync(fpEntryOut, c, 'utf8')
+        if (fsReadText(fpEntryOut).success !== c) { //內容與現檔相同者不重寫
+            chkFsResult(fsWriteTextAtomic(fpEntryOut, c), 'can not write entry') //先寫同夾暫存檔再改名：失敗時現檔不變，不留空檔或半份檔
+        }
     }
     catch (err) {
         console.log(getDiagBriefErr(err)) //檔案系統錯誤之訊息帶絕對路徑，只給類別與代碼（如 { errType: 'Error', errCode: 'ENOENT' }）
@@ -1149,7 +1179,7 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
             // },
 
         },
-        fpTableTags: 'tableTags-web-api.json', //w-serv-hapi 1.0.87 起正名 fpTableTags（同 sso / perm）; 舊名 fnTableTags 於 1.0.86 傳到 w-serv-webdata 時不被讀取, 實際一直寫預設 tableTags.json
+        fpTableTags: path.resolve('tableTags-web-api.json'), //以建構當下之工作目錄定案（R-PATH-01）：下游每次讀寫才解析相對路徑；w-serv-hapi 1.0.87 起正名 fpTableTags（同 sso / perm）; 舊名 fnTableTags 於 1.0.86 傳到 w-serv-webdata 時不被讀取, 實際一直寫預設 tableTags.json
 
         //系統函數收緊（R-SYSFUNCS-01；跨套件〈使用者身分驗證原則〉二.7、二.8；w-serv-hapi 1.1.8／w-serv-webdata 1.1.16／w-serv-broadcast 1.1.12）：
         //三個系統函數（[sys:getFuncList]、[sys:getTableTags]、[sys:polling]）中只有函數名稱清單可公開，其餘須身分；框架預設三者皆公開（相容），須顯式設定。
@@ -1167,9 +1197,9 @@ function WWebApi(WOrm, url, db, getUserByToken, verifyClientUser, verifyAppUser,
     catch (err) {
         console.log('WServHapiServer init failed', getDiagBriefErr(err)) //外來錯誤只給名稱與代碼；err 本身照常於下方拋出
         cst.clear()
-        closeAll().catch(() => {})
+        closeAll().catch(() => {}) //同下
         ormLog.close()
-        srLog.clear().catch(() => {})
+        srLog.clear().catch(() => {}) //釋放失敗不掩蓋下方拋出之原錯誤, 亦不成為未處理之拒絕
         throw err
     }
 
@@ -1238,7 +1268,7 @@ export default WWebApi
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 10:23:54 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 13:07:48 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
